@@ -28,19 +28,19 @@ const DOCTOR_PLATFORMS = ['android', 'ios', 'miniprogram', 'harmony']
 const USAGE = `appshell — 把 Web 应用打成 Android / iOS / HarmonyOS / 桌面安装包与热更新包
 
 用法：
-  appshell config   --env <环境>                     校验配置并打印摘要（不含构建变量、签名或密钥）
+  appshell config   [--env <环境>]                   校验配置并打印摘要（不含构建变量、签名或密钥）
   appshell doctor   [android|ios|miniprogram|harmony] 检查本机工具链（不联网；harmony 读当前目录的配置）
-  appshell prebuild <android|ios|desktop|miniprogram> --env <环境> [--allow-dirty]
+  appshell prebuild <android|ios|desktop|miniprogram> [--env <环境>] [--allow-dirty]
                                                       生成原生工程到 .appshell/<平台>
-  appshell prebuild harmony --env <环境> [--allow-dirty]
-  appshell build    <android|ios|desktop> --env <环境> --type debug|release [--simulator] [--os darwin|win32|linux] [--allow-dirty]
-  appshell build    harmony --env <环境> --type debug|release [--allow-dirty]
-  appshell build    miniprogram --env <环境> [--allow-dirty]
+  appshell prebuild harmony [--env <环境>] [--allow-dirty]
+  appshell build    <android|ios|desktop> [--env <环境>] --type debug|release [--simulator] [--os darwin|win32|linux] [--allow-dirty]
+  appshell build    harmony [--env <环境>] --type debug|release [--allow-dirty]
+  appshell build    miniprogram [--env <环境>] [--allow-dirty]
                                                       生成并编译，产物在 .appshell/out
-  appshell webbundle <android|desktop> --env <环境>   只打热更新包
-  appshell publish  ios --env <环境> --kind app [--dry-run]
+  appshell webbundle <android|desktop> [--env <环境>] 只打热更新包
+  appshell publish  ios [--env <环境>] --kind app [--dry-run]
                                                       构建 release IPA；上传 App Store Connect（TestFlight）
-  appshell publish  miniprogram --env <环境> --kind app --robot <1..30> --notes <说明> [--dry-run]
+  appshell publish  miniprogram [--env <环境>] --kind app --robot <1..30> --notes <说明> [--dry-run]
                                                       使用 APPSHELL_WX_MP_KEY_PATH 上传微信开发版本
 
 Android / 桌面安装包与热更新包只在本地产出，由用户自己的渠道分发；其他发布目标请在构建前改用本地 build / webbundle。
@@ -49,6 +49,7 @@ harmony（仅 webview 引擎）：工具链与签名只认 harmony.toolchainEnv 
 nsh 引擎（engine: "nsh"）：prebuild / build 支持 android / ios / desktop / web，不支持发布、miniprogram 或 harmony。
 
 配置来源：从当前目录向上查找 schemaVersion 1 的 appshell.config.json；appshell.source.json 已退役。
+环境：environments 只有一套时自动使用该环境，可省略 --env；有多套时必须用 --env 指定已声明的名称。
 
 签名与环境变量（证书在打包机上，只认环境变量；都不给就不签）：
   APPSHELL_MAC_IDENTITY / APPSHELL_MAC_KEYCHAIN / APPSHELL_WIN_CERT_SHA1

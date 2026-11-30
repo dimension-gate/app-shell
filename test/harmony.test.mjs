@@ -12,6 +12,7 @@ import { digestDirectory, MANIFEST_FILE } from '../src/web.mjs'
 
 const bin = fileURLToPath(new URL('../bin/appshell.mjs', import.meta.url))
 const example = () => JSON.parse(fs.readFileSync(new URL('../examples/demo/appshell.config.json', import.meta.url), 'utf8'))
+const multiExample = () => JSON.parse(fs.readFileSync(new URL('./fixtures/demo-multi-env/appshell.config.json', import.meta.url), 'utf8'))
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6360f8cfc0000003010100c9fe92ef0000000049454e44ae426082', 'hex')
 
 function harmonyBlock(raw) {
@@ -28,8 +29,8 @@ function harmonyBlock(raw) {
   }
 }
 
-function withHarmony(mutate = () => {}) {
-  const raw = example()
+function withHarmony(mutate = () => {}, source = example) {
+  const raw = source()
   raw.harmony = harmonyBlock(raw)
   mutate(raw)
   return raw
@@ -45,7 +46,7 @@ test('旧配置不写 harmony 仍通过；写了就严格校验', () => {
 })
 
 test('harmony 环境必须与全局环境一一对应，origin 必须规范 HTTPS', () => {
-  assert.throws(() => parseConfig(withHarmony(r => { delete r.harmony.environments.prod }), '/repo'), /harmony\.environments\.prod: 缺失/)
+  assert.throws(() => parseConfig(withHarmony(r => { delete r.harmony.environments.prod }, multiExample), '/repo'), /harmony\.environments\.prod: 缺失/)
   assert.throws(() => parseConfig(withHarmony(r => { r.harmony.environments.test.siteOrigin = 'http://a.example.com' }), '/repo'), /siteOrigin/)
   assert.throws(() => parseConfig(withHarmony(r => { r.harmony.environments.test.siteOrigin = 'https://A.example.com' }), '/repo'), /规范化/)
   assert.throws(() => parseConfig(withHarmony(r => { r.harmony.environments.test.buildEnv.APPSHELL_ENV = 'x' }), '/repo'), /保留/)
@@ -149,10 +150,10 @@ test('verifyHap 校验包名、版本、内置清单与资源齐全', () => {
   assert.throws(() => verifyHap(make(good, manifest, []), { harmony, manifest, files: ['index.html'] }), /缺少资源/)
 })
 
-function fixture(t, mutate) {
+function fixture(t, mutate, source = example) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'appshell-cli-harmony-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  fs.writeFileSync(path.join(root, 'appshell.config.json'), JSON.stringify(withHarmony(mutate)))
+  fs.writeFileSync(path.join(root, 'appshell.config.json'), JSON.stringify(withHarmony(mutate, source)))
   fs.writeFileSync(path.join(root, '.gitignore'), '/.appshell/\n/dist/\n')
   fs.writeFileSync(path.join(root, 'build-web.mjs'), [
     "import fs from 'node:fs'",
@@ -194,7 +195,7 @@ test('CLI harmony：未配置 harmony 段时报错，不误走其他平台', t =
 })
 
 test('prebuild harmony：不需要 SDK，生成工程、资源索引与一致的清单', async t => {
-  const root = fixture(t)
+  const root = fixture(t, undefined, multiExample)
   const result = cli(root, 'prebuild', 'harmony', '--env', 'pre')
   assert.equal(result.status, 0, result.stderr)
   const dir = path.join(root, '.appshell/harmony')

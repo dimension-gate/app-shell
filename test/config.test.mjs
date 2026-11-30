@@ -16,6 +16,8 @@ function withoutRetiredFields(raw) {
   return raw
 }
 const example = () => withoutRetiredFields(readExample('examples/demo/appshell.config.json'))
+/** 单环境 Demo 之外，保留一份历史多环境配置，覆盖 --env 选择与逐环境字段。 */
+const multiExample = () => withoutRetiredFields(readExample('test/fixtures/demo-multi-env/appshell.config.json'))
 
 test('Demo 示例配置通过校验', () => {
   const config = parseConfig(example(), '/repo')
@@ -125,7 +127,7 @@ test('能力组与依赖字段联动', () => {
   assert.throws(() => parseConfig(noWechat, '/repo'), /desktop\.hotUpdate: 没有开 hotUpdate 能力组时写 null/)
   noWechat.desktop.hotUpdate = null
   assert.doesNotThrow(() => parseConfig(noWechat, '/repo'))
-  const missingEnvUrl = example(); delete missingEnvUrl.android.hotUpdate.latestUrl.prod
+  const missingEnvUrl = multiExample(); delete missingEnvUrl.android.hotUpdate.latestUrl.prod
   assert.throws(() => parseConfig(missingEnvUrl, '/repo'), /android\.hotUpdate\.latestUrl\.prod/)
   const noHotConfig = example(); noHotConfig.desktop.hotUpdate = null
   assert.throws(() => parseConfig(noHotConfig, '/repo'), /desktop\.hotUpdate: 必须是对象/)
@@ -151,7 +153,7 @@ test('拒绝会注入原生代码的值', () => {
 })
 
 test('未知环境报出可选项', () => {
-  const config = parseConfig(example(), '/repo')
+  const config = parseConfig(multiExample(), '/repo')
   assert.throws(() => environment(config, 'staging'), /test, pre, prod/)
   assert.throws(() => environment(config, undefined), /--env/)
 })

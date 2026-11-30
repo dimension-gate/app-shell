@@ -63,40 +63,6 @@
         },
         "devTools": true
       }
-    },
-    "pre": {
-      "buildEnv": {
-        "DEMO_ENV": "pre"
-      },
-      "miniprogram": {
-        "siteOrigin": "https://preview.example.com",
-        "apiOrigin": "https://preview-api.example.com"
-      },
-      "desktop": {
-        "apiTarget": "https://preview-api.example.com",
-        "publicOrigin": "https://preview.example.com",
-        "buildEnv": {
-          "DEMO_ENV": "pre"
-        },
-        "devTools": true
-      }
-    },
-    "prod": {
-      "buildEnv": {
-        "DEMO_ENV": "prod"
-      },
-      "miniprogram": {
-        "siteOrigin": "https://example.com",
-        "apiOrigin": "https://example.com"
-      },
-      "desktop": {
-        "apiTarget": "https://example.com",
-        "publicOrigin": "https://example.com",
-        "buildEnv": {
-          "DEMO_ENV": "prod"
-        },
-        "devTools": false
-      }
     }
   },
   "capabilities": [
@@ -194,9 +160,7 @@
     "hotUpdate": {
       "apply": "next-launch",
       "latestUrl": {
-        "test": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle",
-        "pre": "https://preview-api.example.com/api/v1/app/releases/latest?platform=android-webbundle",
-        "prod": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle"
+        "test": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle"
       }
     },
     "legacyActivities": [
@@ -234,9 +198,7 @@
       "apply": "next-launch",
       "bundleAppId": "com.example.demo",
       "latestUrl": {
-        "test": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle",
-        "pre": "https://preview-api.example.com/api/v1/app/releases/latest?platform=android-webbundle",
-        "prod": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle"
+        "test": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle"
       }
     }
   },

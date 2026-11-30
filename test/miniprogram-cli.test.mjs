@@ -28,7 +28,7 @@ function cli(root, ...args) {
 test('CLI miniprogram：无 --type / Web 版本 / 密钥生成工程与归档', t => {
   const root = fixture(t)
   for (const command of ['prebuild', 'build']) {
-    const result = cli(root, command, 'miniprogram', '--env', 'test')
+    const result = cli(root, command, 'miniprogram')
     assert.equal(result.status, 0, result.stderr)
   }
   const project = JSON.parse(fs.readFileSync(path.join(root, '.appshell/miniprogram/project.config.json'), 'utf8'))

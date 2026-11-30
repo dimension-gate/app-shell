@@ -1,0 +1,288 @@
+{
+  "schemaVersion": 1,
+  "engine": "webview",
+  "app": {
+    "name": "Demo",
+    "version": "1.0.31"
+  },
+  "web": {
+    "command": [
+      "npm",
+      "run",
+      "build:shell"
+    ],
+    "outDir": "dist-shell",
+    "version": {
+      "packageJson": "package.json"
+    }
+  },
+  "miniprogram": {
+    "appId": "wx0123456789abcdef",
+    "version": "0.1.0",
+    "libVersion": "3.7.6",
+    "entryPath": "/login",
+    "extension": null,
+    "routes": [
+      {
+        "page": "pages/share/index",
+        "environment": null,
+        "targets": [
+          { "params": { "token": "^[A-Za-z0-9_-]{20,128}$" }, "path": "/share/{token}" },
+          { "params": {}, "path": "/share/demo" }
+        ]
+      },
+      {
+        "page": "pages/scan/index",
+        "environment": null,
+        "targets": [{ "params": { "scene": "^[A-Za-z0-9_-]{20,128}$" }, "path": "/share/{scene}" }]
+      }
+    ],
+    "share": null,
+    "actions": ["previewImage", "copyText", "shareTimeline"],
+    "sitemap": {
+      "rules": [
+        { "action": "disallow", "page": "pages/share/index", "params": null, "matching": null, "priority": null },
+        { "action": "allow", "page": "*", "params": null, "matching": null, "priority": null }
+      ]
+    }
+  },
+  "environments": {
+    "test": {
+      "buildEnv": {
+        "DEMO_ENV": "test-public"
+      },
+      "miniprogram": {
+        "siteOrigin": "https://example.com",
+        "apiOrigin": "https://example.com"
+      },
+      "desktop": {
+        "apiTarget": "https://example.com",
+        "publicOrigin": "https://example.com",
+        "buildEnv": {
+          "DEMO_ENV": "test-public"
+        },
+        "devTools": true
+      }
+    },
+    "pre": {
+      "buildEnv": {
+        "DEMO_ENV": "pre"
+      },
+      "miniprogram": {
+        "siteOrigin": "https://preview.example.com",
+        "apiOrigin": "https://preview-api.example.com"
+      },
+      "desktop": {
+        "apiTarget": "https://preview-api.example.com",
+        "publicOrigin": "https://preview.example.com",
+        "buildEnv": {
+          "DEMO_ENV": "pre"
+        },
+        "devTools": true
+      }
+    },
+    "prod": {
+      "buildEnv": {
+        "DEMO_ENV": "prod"
+      },
+      "miniprogram": {
+        "siteOrigin": "https://example.com",
+        "apiOrigin": "https://example.com"
+      },
+      "desktop": {
+        "apiTarget": "https://example.com",
+        "publicOrigin": "https://example.com",
+        "buildEnv": {
+          "DEMO_ENV": "prod"
+        },
+        "devTools": false
+      }
+    }
+  },
+  "capabilities": [
+    "recording",
+    "hotUpdate",
+    "wechat",
+    "backgroundUpload",
+    "inAppPurchase",
+    "windows",
+    "system",
+    "systemAudio"
+  ],
+  "permissions": [
+    "microphone",
+    "camera",
+    "notifications",
+    "photos"
+  ],
+  "navigation": {
+    "nativeBackEvent": "demo:native-back",
+    "rootPages": [
+      {
+        "path": "/",
+        "childQuery": []
+      },
+      {
+        "path": "/timeline",
+        "childQuery": [
+          "id"
+        ]
+      },
+      {
+        "path": "/chat",
+        "childQuery": []
+      },
+      {
+        "path": "/profile",
+        "childQuery": [
+          "tab=thoughts",
+          "tab=actions",
+          "tab=people",
+          "tab=facts"
+        ]
+      },
+      {
+        "path": "/login",
+        "childQuery": []
+      }
+    ],
+    "shortcuts": [
+      {
+        "id": "record",
+        "label": "录音",
+        "icon": "ic_btn_speak_now",
+        "path": "/"
+      },
+      {
+        "id": "chat",
+        "label": "对话",
+        "icon": "sym_action_chat",
+        "path": "/chat"
+      }
+    ]
+  },
+  "theme": {
+    "startupBackground": "#FFFFFF",
+    "startupInk": "#21201E",
+    "startupActive": "#4A7062",
+    "legacyNavigationBar": "#000000"
+  },
+  "strings": {
+    "backAgainToDesktop": "再按一次返回桌面",
+    "recordingNotificationChannel": "录音",
+    "recordingNotificationTitle": "Demo 正在录音",
+    "recordingNotificationText": "录音正在后台运行"
+  },
+  "wechat": {
+    "appId": "wx0000000000000000",
+    "ios": {
+      "universalLink": "https://example.com/app/"
+    }
+  },
+  "push": null,
+  "screenCapture": null,
+  "workspace": null,
+  "android": {
+    "applicationId": "com.example.demo",
+    "versionCode": 2,
+    "storageDir": "Demo",
+    "resources": "appshell/android-res",
+    "nativeHttp": false,
+    "signing": {
+      "propertiesFile": null
+    },
+    "hotUpdate": {
+      "apply": "next-launch",
+      "latestUrl": {
+        "test": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle",
+        "pre": "https://preview-api.example.com/api/v1/app/releases/latest?platform=android-webbundle",
+        "prod": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle"
+      }
+    },
+    "legacyActivities": [
+      "com.example.legacy.MainActivity"
+    ],
+    "extension": null
+  },
+  "ios": {
+    "bundleId": "com.example.demo.preview",
+    "version": "0.1.0",
+    "buildNumber": 7,
+    "deploymentTarget": "17.0",
+    "deviceFamily": "1",
+    "teamId": null,
+    "resources": "appshell/ios-res",
+    "nativeHttp": true,
+    "backgroundRecording": true,
+    "pullToRefresh": {
+      "enabled": true,
+      "blockSelector": ".demo-busy"
+    },
+    "usageDescriptions": {
+      "NSMicrophoneUsageDescription": "Demo 在你开始录音时访问麦克风。",
+      "NSCameraUsageDescription": "Demo 在你拍摄照片时访问摄像头。",
+      "NSPhotoLibraryAddUsageDescription": "Demo 可以将你选定的图片存入相册。"
+    },
+    "urlSchemes": [
+      "demo"
+    ],
+    "associatedDomains": [
+      "applinks:example.com"
+    ],
+    "extension": null,
+    "hotUpdate": {
+      "apply": "next-launch",
+      "bundleAppId": "com.example.demo",
+      "latestUrl": {
+        "test": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle",
+        "pre": "https://preview-api.example.com/api/v1/app/releases/latest?platform=android-webbundle",
+        "prod": "https://example.com/api/v1/app/releases/latest?platform=android-webbundle"
+      }
+    }
+  },
+  "desktop": {
+    "appId": "com.example.legacy",
+    "version": "1.1.57",
+    "web": {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "outDir": "dist"
+    },
+    "apiPath": "/api/v1",
+    "scheme": "demo-oauth",
+    "window": {
+      "width": 1280,
+      "height": 820,
+      "minWidth": 960,
+      "minHeight": 640
+    },
+    "resources": "appshell/desktop-res",
+    "tray": {
+      "icon": "tray.png",
+      "macTemplateIcon": "trayIconTemplate.png"
+    },
+    "legacySitePortFile": "local-site-port",
+    "installReceipt": "../.demo-installation.json",
+    "recordingDirectory": "Demo/Recordings",
+    "hotUpdate": {
+      "latestPath": "/app/releases/latest?platform=desktop-webbundle",
+      "endpointPrefix": "/__demo",
+      "apply": "next-launch"
+    },
+    "mac": {
+      "usageDescriptions": {
+        "NSAudioCaptureUsageDescription": "Demo can include system audio in a recording."
+      },
+      "localizedUsageDescriptions": {
+        "zh_CN": {
+          "NSMicrophoneUsageDescription": "Demo 在你开始录音时访问麦克风。",
+          "NSAudioCaptureUsageDescription": "Demo 可以录制系统声音。"
+        }
+      }
+    },
+    "extension": null
+  }
+}

@@ -59,6 +59,37 @@ test('config：两种引擎都只打印白名单摘要，不回显 buildEnv、�
   assert.doesNotMatch(output, /apollo|artifact|platformctl|configSource/i)
 })
 
+test('config：单环境配置省略 --env 自动使用唯一环境，保留原环境名', () => {
+  const dir = path.join(root, 'examples/demo')
+  const result = cli(dir, 'config')
+  assert.equal(result.status, 0, result.stderr)
+  const summary = JSON.parse(result.stdout)
+  assert.equal(summary.environment, 'test')
+})
+
+test('config：多环境配置省略 --env 报错并列出名称，显式指定仍可用', () => {
+  const dir = path.join(root, 'test/fixtures/demo-multi-env')
+  const omitted = cli(dir, 'config')
+  assert.equal(omitted.status, 1)
+  assert.match(omitted.stderr, /--env/)
+  assert.match(omitted.stderr, /test, pre, prod/)
+  const explicit = cli(dir, 'config', '--env', 'prod')
+  assert.equal(explicit.status, 0, explicit.stderr)
+  assert.equal(JSON.parse(explicit.stdout).environment, 'prod')
+})
+
+test('config：单环境配置仍拒绝显式未知或空的环境名', () => {
+  const dir = path.join(root, 'examples/demo')
+  for (const [args, error] of [
+    [['--env', 'staging'], /未知环境 staging/],
+    [['--env='], /必须用 --env 指定环境/],
+  ]) {
+    const result = cli(dir, 'config', ...args)
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, error)
+  }
+})
+
 test('config：非法 JSON 只报错误，不回显原文', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'appshell-cli-json-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))

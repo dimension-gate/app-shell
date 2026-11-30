@@ -4,9 +4,10 @@ import fs from 'node:fs'
 import { parseConfig, environment, PLATFORMS, NSH_PLATFORMS, ENGINES } from '../src/config.mjs'
 
 const example = () => JSON.parse(fs.readFileSync(new URL('../examples/demo/appshell.config.json', import.meta.url), 'utf8'))
+const multiExample = () => JSON.parse(fs.readFileSync(new URL('./fixtures/demo-multi-env/appshell.config.json', import.meta.url), 'utf8'))
 
 test('小程序配置：独立版本/环境，仍然只有两个引擎', () => {
-  const raw = example()
+  const raw = multiExample()
   const config = parseConfig(raw, '/repo')
   assert.deepEqual(ENGINES, ['webview', 'nsh'])
   assert.ok(PLATFORMS.includes('miniprogram'))
@@ -41,7 +42,7 @@ test('小程序配置：可省略的 opt-in；启用后每个环境必填，null
   assert.throws(() => parseConfig(raw, '/repo'), /environments.test.miniprogram: 必须是对象/)
   raw = example(); raw.miniprogram.secret = 'forbidden'
   assert.throws(() => parseConfig(raw, '/repo'), /secret: 未知字段/)
-  raw = example(); raw.environments.prod.miniprogram.fallback = 'test'
+  raw = multiExample(); raw.environments.prod.miniprogram.fallback = 'test'
   assert.throws(() => parseConfig(raw, '/repo'), /fallback: 未知字段/)
 })
 
@@ -68,7 +69,7 @@ test('小程序配置：routes / share / sitemap 必须显式写出，按环境�
   let raw = example()
   raw.miniprogram.routes = []; raw.miniprogram.share = null; raw.miniprogram.sitemap = null; raw.miniprogram.actions = []
   assert.doesNotThrow(() => parseConfig(raw, '/repo'))
-  raw = example()
+  raw = multiExample()
   raw.miniprogram.routes.push({ page: 'pages/scan-test/index', environment: 'test', targets: [{ params: { scene: '^[A-Za-z0-9]{32}$' }, path: '/share/{scene}' }] })
   raw.miniprogram.routes.push({ page: 'pages/recents/index', environment: { param: 'env', values: { production: 'prod', preview: 'pre' } }, targets: [{ params: {}, path: '/share/recent' }] })
   raw.miniprogram.share = { image: 'appshell/miniprogram/share-cover.jpg' }

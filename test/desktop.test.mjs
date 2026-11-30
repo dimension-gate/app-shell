@@ -18,6 +18,8 @@ const upload = require('../templates/desktop/lib/upload.js')
 const webm = require('../templates/desktop/lib/webm.js')
 const { createSystemShell, normalizeUnloadPrompt } = require('../templates/desktop/lib/system.js')
 const example = () => JSON.parse(fs.readFileSync(path.join(root, 'examples/demo/appshell.config.json'), 'utf8'))
+/** 涉及 pre / prod 的用例仍用历史多环境配置，不依赖 Demo 的当前环境数量。 */
+const multiExample = () => JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/demo-multi-env/appshell.config.json'), 'utf8'))
 
 test('SystemShell：每个可信窗口用同一份 unload prompt 覆盖页面 veto', () => {
   const handlers = {}
@@ -53,7 +55,7 @@ test('SystemShell：每个可信窗口用同一份 unload prompt 覆盖页面 ve
 })
 
 test('配置：desktop 与各环境的 desktop 段联动', () => {
-  const config = parseConfig(example(), '/repo')
+  const config = parseConfig(multiExample(), '/repo')
   assert.equal(environment(config, 'prod').desktop.apiTarget, 'https://example.com')
   const noDesktop = example(); noDesktop.desktop = null
   assert.throws(() => parseConfig(noDesktop, '/repo'), /没有配置 desktop 时必须写 null/)
@@ -81,7 +83,7 @@ test('生成：只带桌面已实现的能力组，mac 权限文案复用 iOS', 
 })
 
 test('桌面外壳参数：开发者工具按环境、托盘图标、旧外壳升级', () => {
-  const config = parseConfig(example(), '/repo')
+  const config = parseConfig(multiExample(), '/repo')
   const test = desktopShellJson(config, environment(config, 'test'), { debug: false })
   const prod = desktopShellJson(config, environment(config, 'prod'), { debug: false })
   assert.equal(test.devTools, true)

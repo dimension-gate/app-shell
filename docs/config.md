@@ -1,6 +1,8 @@
 # 配置参考
 
-在应用目录放置 `appshell.config.json`。CLI 向上查找这个文件，资源路径与构建命令以配置所在目录为基准。`appshell config --env test` 校验并打印公开摘要；未知字段会报错。除明确可省略的字段外，未使用的字段也须显式填写所允许的 `null`、`[]` 或 `{}`。
+在应用目录放置本地 `appshell.config.json`，使用 `schemaVersion: 1`。CLI 向上查找这个文件，资源路径与构建命令以配置所在目录为基准。`appshell config` 校验并打印公开摘要；未知字段会报错。除明确可省略的字段外，未使用的字段也须显式填写所允许的 `null`、`[]` 或 `{}`。
+
+`environments` 只有一套时，CLI 自动选用该环境，可以省略 `--env`；有多套时必须用 `--env <名称>` 指定其中之一。自动选择不会改写环境名，`APPSHELL_ENV`、产物名和热更新清单仍使用原名。
 
 ## `webview` 引擎
 

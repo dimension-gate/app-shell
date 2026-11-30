@@ -732,8 +732,13 @@ export function loadConfig(start) {
 }
 
 export function environment(config, name) {
+  const names = Object.keys(config.environments)
+  if (name === undefined) {
+    if (names.length === 1) name = names[0]
+    else throw new ConfigError(`必须用 --env 指定环境（${CONFIG_FILE} 里有：${names.join(', ')}）`)
+  }
   if (typeof name !== 'string' || !name) throw new ConfigError('必须用 --env 指定环境')
-  if (!Object.hasOwn(config.environments, name)) throw new ConfigError(`未知环境 ${name}（${CONFIG_FILE} 里有：${Object.keys(config.environments).join(', ')}）`)
+  if (!Object.hasOwn(config.environments, name)) throw new ConfigError(`未知环境 ${name}（${CONFIG_FILE} 里有：${names.join(', ')}）`)
   return { name, ...config.environments[name] }
 }
 
