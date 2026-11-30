@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "engine": "nsh",
+  "app": { "name": "Hello", "version": "0.1.0" },
+  "nsh": { "version": "0.4.0", "dir": "app", "entry": "App.tsx" },
+  "environments": {
+    "test": { "values": { "apiOrigin": "https://test-api.example.com", "debug": true } },
+    "prod": { "values": { "apiOrigin": "https://api.example.com", "debug": false } }
+  },
+  "android": { "applicationId": "com.example.hello", "versionCode": 1, "signing": { "keystore": null, "keyAlias": null } },
+  "ios": { "bundleId": "com.example.hello", "buildNumber": 1, "signing": { "identity": null, "profile": null } },
+  "desktop": { "appId": "com.example.hello" },
+  "ota": null
+}

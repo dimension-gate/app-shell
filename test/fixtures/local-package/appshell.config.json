@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "engine": "webview",
+  "app": { "name": "Demo", "version": "1.0.0" },
+  "web": {
+    "command": ["node", "build-web.mjs", "dist-shell"],
+    "outDir": "dist-shell",
+    "version": { "env": "APPSHELL_WEB_VERSION" }
+  },
+  "environments": {
+    "test": {
+      "buildEnv": { "SITE_ENV": "test" },
+      "desktop": {
+        "apiTarget": "https://api.example.com",
+        "publicOrigin": "https://example.com",
+        "buildEnv": { "SITE_ENV": "test" },
+        "devTools": true
+      }
+    }
+  },
+  "capabilities": ["hotUpdate"],
+  "permissions": [],
+  "navigation": {
+    "nativeBackEvent": "demo:native-back",
+    "rootPages": [{ "path": "/", "childQuery": [] }],
+    "shortcuts": []
+  },
+  "theme": {
+    "startupBackground": "#FFFFFF",
+    "startupInk": "#21201E",
+    "startupActive": "#4A7062",
+    "legacyNavigationBar": "#000000"
+  },
+  "strings": { "backAgainToDesktop": "再按一次返回桌面" },
+  "wechat": null,
+  "push": null,
+  "screenCapture": null,
+  "workspace": null,
+  "android": {
+    "applicationId": "com.example.demo",
+    "versionCode": 1,
+    "storageDir": "Demo",
+    "resources": "appshell/android-res",
+    "nativeHttp": false,
+    "signing": { "propertiesFile": null },
+    "hotUpdate": {
+      "apply": "next-launch",
+      "latestUrl": { "test": "https://example.com/app/releases/latest?platform=android-webbundle" }
+    },
+    "legacyActivities": [],
+    "extension": null
+  },
+  "ios": {
+    "bundleId": "com.example.demo",
+    "version": "1.0.0",
+    "buildNumber": 1,
+    "deploymentTarget": "17.0",
+    "deviceFamily": "1",
+    "teamId": null,
+    "resources": "appshell/ios-res",
+    "nativeHttp": false,
+    "backgroundRecording": false,
+    "pullToRefresh": { "enabled": false, "blockSelector": null },
+    "usageDescriptions": {},
+    "urlSchemes": ["demo"],
+    "associatedDomains": [],
+    "extension": null,
+    "hotUpdate": {
+      "apply": "next-launch",
+      "bundleAppId": "com.example.demo",
+      "latestUrl": { "test": "https://example.com/app/releases/latest?platform=android-webbundle" }
+    }
+  },
+  "desktop": {
+    "appId": "com.example.demo",
+    "version": "1.0.0",
+    "web": { "command": ["node", "build-web.mjs", "dist-desktop"], "outDir": "dist-desktop" },
+    "apiPath": "/api",
+    "scheme": null,
+    "window": { "width": 1280, "height": 820, "minWidth": 960, "minHeight": 640 },
+    "resources": "appshell/desktop-res",
+    "tray": null,
+    "legacySitePortFile": null,
+    "installReceipt": null,
+    "recordingDirectory": null,
+    "hotUpdate": { "latestPath": "/app/releases/latest?platform=desktop-webbundle", "endpointPrefix": "/__demo", "apply": "next-launch" },
+    "mac": { "usageDescriptions": {}, "localizedUsageDescriptions": {} },
+    "extension": null
+  }
+}

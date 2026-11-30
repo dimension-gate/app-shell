@@ -1,0 +1,4 @@
+<view wx:if="{{failed}}" class="action-state">
+  <text>图片暂时无法打开。</text>
+  <button bindtap="onBack">返回</button>
+</view>

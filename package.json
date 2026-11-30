@@ -1,0 +1,66 @@
+{
+  "name": "dimension-gate",
+  "version": "0.25.0",
+  "description": "Build Android, iOS, HarmonyOS, desktop and WeChat mini-program apps from one web codebase — local packaging, opt-in native capabilities and self-hosted web updates.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dimension-gate/app-shell.git"
+  },
+  "homepage": "https://github.com/dimension-gate/app-shell#readme",
+  "bugs": {
+    "url": "https://github.com/dimension-gate/app-shell/issues"
+  },
+  "keywords": [
+    "capacitor",
+    "android",
+    "ios",
+    "harmonyos",
+    "electron",
+    "wechat-miniprogram",
+    "app-shell",
+    "cross-platform",
+    "hot-update",
+    "webview"
+  ],
+  "bin": {
+    "appshell": "bin/appshell.mjs",
+    "dg": "bin/appshell.mjs"
+  },
+  "files": [
+    "CHANGELOG.md",
+    "README.md",
+    "bin",
+    "docs",
+    "src",
+    "templates",
+    "web"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    "./web": {
+      "types": "./web/index.d.ts",
+      "default": "./web/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check bin/appshell.mjs && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/cli": "8.5.3",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/ios": "8.5.3",
+    "audiotee": "0.0.7",
+    "electron-builder": "26.18.0",
+    "miniprogram-ci": "2.1.31"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

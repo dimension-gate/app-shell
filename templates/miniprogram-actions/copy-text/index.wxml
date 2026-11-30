@@ -1,0 +1,4 @@
+<view wx:if="{{failed}}" class="action-state">
+  <text>复制失败，请返回后长按文字复制。</text>
+  <button bindtap="onBack">返回</button>
+</view>

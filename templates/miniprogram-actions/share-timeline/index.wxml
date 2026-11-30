@@ -1,0 +1,14 @@
+<view wx:if="{{mode === 'invalid'}}" class="action-state">
+  <text>无法生成分享卡片。</text>
+  <button bindtap="onBack">返回</button>
+</view>
+<view wx:else class="timeline">
+  <view class="timeline-card">
+    <image wx:if="{{card.imageUrl}}" class="timeline-card__image" src="{{card.imageUrl}}" mode="aspectFill" />
+    <view class="timeline-card__body">
+      <text class="timeline-card__title" user-select="true">{{card.title}}</text>
+      <text class="timeline-card__app">{{appName}}</text>
+    </view>
+  </view>
+  <view wx:if="{{mode === 'compose'}}" class="timeline-hint">点右上角「···」，选择「分享到朋友圈」。</view>
+</view>

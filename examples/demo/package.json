@@ -1,0 +1,9 @@
+{
+  "name": "dimension-gate-demo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs dist",
+    "build:shell": "node build.mjs dist-shell"
+  }
+}
