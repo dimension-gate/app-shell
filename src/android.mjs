@@ -14,6 +14,23 @@ const TEMPLATE = path.join(TEMPLATES, 'android')
 const PACKAGE_PATH = 'cc/dimensiongate/appshell'
 const REQUIRED_RESOURCES = ['ic_launcher', 'ic_launcher_round', 'appshell_splash_mark']
 
+// 通用能力组 v1（共享契约）：能力名 → 插件类。只有 appshell.config.json 启用的才登记。
+const CAPABILITY_PLUGINS = {
+  clipboard: 'ClipboardPlugin',
+  localNotifications: 'LocalNotificationsPlugin',
+  secureStorage: 'SecureStoragePlugin',
+  network: 'NetworkPlugin',
+  barcodeScanner: 'BarcodeScannerPlugin',
+  biometrics: 'BiometricsPlugin',
+  audioPlayer: 'AudioPlayerPlugin',
+  imagePicker: 'ImagePickerPlugin',
+  geolocation: 'GeolocationPlugin',
+  screen: 'ScreenPlugin',
+  haptics: 'HapticsPlugin',
+  privacyScreen: 'PrivacyScreenPlugin',
+  fileSaver: 'FileSaverPlugin',
+}
+
 /** 业务资源目录里必须有的文件（不看扩展名、不看密度目录），缺了在 prebuild 就报，而不是等 aapt。 */
 export function checkResources(dir, capabilities) {
   if (!fs.existsSync(dir)) fail(`android.resources 目录不存在：${dir}`)
@@ -151,11 +168,16 @@ public final class AppShellConfig {
     public static final String STORAGE_DIR = ${javaString(config.android.storageDir)};
     public static final String NATIVE_BACK_EVENT = ${javaString(nav.nativeBackEvent)};
     public static final String[] PERMISSIONS = { ${config.permissions.map(javaString).join(', ')} };
+    // 只在 appshell.config.json 的 android.urlSchemes 里声明过的 scheme 会进待取链接队列，
+    // 防止任意 App 用隐式 Intent 往网页注入"深链"。
+    public static final String[] LINK_SCHEMES = { ${(config.android.urlSchemes ?? []).map(javaString).join(', ')} };
     public static final String HOT_UPDATE_APPLY = ${javaString(config.android.hotUpdate?.apply ?? '')};
     public static final String HOT_UPDATE_LATEST_URL = ${javaString(config.android.hotUpdate?.latestUrl[env.name] ?? '')};
     public static final String[] SCREEN_CAPTURE_ALLOWED_HOSTS = { ${(config.screenCapture?.allowedHosts ?? []).map(javaString).join(', ')} };
     public static final String PUSH_CHANNEL_ID = ${javaString(config.push?.android.notificationChannel?.id ?? '')};
     public static final String PUSH_CHANNEL_NAME = ${javaString(config.push?.android.notificationChannel?.name ?? '')};
+    public static final String VERSION_NAME = ${javaString(config.app.version)};
+    public static final int VERSION_CODE = ${androidVersionCode(config)};
 
     public static final RootPage[] ROOT_PAGES = {
 ${rootPages.join('\n')}
@@ -220,6 +242,9 @@ export function appShellPluginsJava(capabilities, extensionPlugins = []) {
   }
   if (capabilities.includes('backgroundCall')) {
     register.push('        activity.registerPlugin(BackgroundCallPlugin.class);')
+  }
+  for (const [capability, className] of Object.entries(CAPABILITY_PLUGINS)) {
+    if (capabilities.includes(capability)) register.push(`        activity.registerPlugin(${className}.class);`)
   }
   // 业务扩展（android.extension.plugins）：完整类名，编在 appshell-extension 模块里
   for (const name of extensionPlugins) register.push(`        activity.registerPlugin(${name}.class);`)
@@ -376,7 +401,7 @@ function deduplicateManifest(manifest) {
   return out.join('\n')
 }
 
-export function assembleManifest(template, capabilities, permissions = [], legacyActivities = [], pushProvider = 'jpush') {
+export function assembleManifest(template, capabilities, permissions = [], legacyActivities = [], pushProvider = 'jpush', urlSchemes = []) {
   let manifest = template
   for (const marker of ['queries', 'application', 'permissions']) {
     const parts = capabilities
@@ -394,6 +419,18 @@ export function assembleManifest(template, capabilities, permissions = [], legac
     if (!line.test(manifest)) fail(`模板 AndroidManifest 缺少标记 appshell:${marker}`)
     manifest = manifest.replace(line, () => parts.join('\n\n'))
   }
+  // App 深链：android.urlSchemes 每个 scheme 一条 VIEW intent-filter，插在 MainActivity 里。
+  const schemes = (urlSchemes ?? []).map(scheme => [
+    '            <intent-filter>',
+    '                <action android:name="android.intent.action.VIEW" />',
+    '                <category android:name="android.intent.category.DEFAULT" />',
+    '                <category android:name="android.intent.category.BROWSABLE" />',
+    `                <data android:scheme="${scheme}" />`,
+    '            </intent-filter>',
+  ].join('\n')).join('\n')
+  const schemeMarker = /^[ ]*<!-- appshell:urlschemes -->$/m
+  if (schemeMarker.test(manifest)) manifest = manifest.replace(schemeMarker, () => schemes)
+  else if (schemes) fail('模板 AndroidManifest 缺少标记 appshell:urlschemes')
   return deduplicateManifest(manifest)
 }
 
@@ -463,7 +500,7 @@ export function prebuildAndroid(config, env, { allowDirty, type }) {
   fs.writeFileSync(path.join(javaDir, 'AppShellPlugins.java'), appShellPluginsJava(config.capabilities, extension ? extension.plugins : []))
   const manifestPath = path.join(app, 'main', 'AndroidManifest.xml')
   fs.writeFileSync(manifestPath, assembleManifest(fs.readFileSync(manifestPath, 'utf8'), capabilityTemplates(config),
-    config.permissions, config.android.legacyActivities, config.push?.android.provider))
+    config.permissions, config.android.legacyActivities, config.push?.android.provider, config.android.urlSchemes ?? []))
   if (extension) prepareExtensionModule(config, android)
   const res = path.join(app, 'main', 'res')
   const xml = resourcesXml(config)

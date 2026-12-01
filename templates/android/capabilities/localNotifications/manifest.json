@@ -1,0 +1,5 @@
+{
+  "queries": "",
+  "application": "        <!-- 本地通知：到点由 AlarmManager 拉起 Receiver 显示；点开通知回到 App 并通知监听器。 -->\n        <receiver\n            android:name=\".LocalNotificationsReceiver\"\n            android:exported=\"false\" />",
+  "permissions": ""
+}

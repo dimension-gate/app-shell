@@ -229,7 +229,7 @@ extension&.fetch('infoPlist')&.each do |key, value|
   plist[key] = plist[key].is_a?(Array) && value.is_a?(Array) ? (plist[key] | value) : value
 end
 # Web manages its own translations. Declare them for the system controls.
-localizations = ios['localizations'] || []
+localizations = Array(ios['localizations'])
 unless localizations.empty?
   plist['CFBundleLocalizations'] = Array(plist['CFBundleLocalizations']) | localizations
 end

@@ -31,8 +31,11 @@
   "files": [
     "CHANGELOG.md",
     "README.md",
+    "SECURITY.md",
+    "THIRD-PARTY-NOTICES.md",
     "bin",
     "docs",
+    "examples/quickstart",
     "src",
     "templates",
     "web"

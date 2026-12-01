@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
     static final String SHORTCUT_PATH_EXTRA = "cc.dimensiongate.appshell.shortcut_path";
 
     private long lastRootBackPressedAt = -1L;
+    private boolean creatingBridge;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -36,7 +37,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppControlPlugin.class);
         registerPlugin(StatusBarThemePlugin.class);
         registerPlugin(PermissionsPlugin.class);
-        super.onCreate(savedInstanceState);
+        // Capacitor 的 BridgeActivity.onCreate 会对启动 Intent 虚拟调用 onNewIntent；
+        // 这段时间里 onCreate 末尾的入队才是唯一来源，避免冷启动深链入队两次。
+        try {
+            creatingBridge = true;
+            super.onCreate(savedInstanceState);
+        } finally {
+            creatingBridge = false;
+        }
         // 应用页面不做 WebView 整页缩放；图片预览仍由页面自己的手势处理。
         getBridge().getWebView().getSettings().setSupportZoom(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -68,7 +76,10 @@ public class MainActivity extends BridgeActivity {
 
         // 冷启动时快捷方式的路径在启动 Intent 里（热启动走 onNewIntent）。
         // Activity 重建时（旋转/进程恢复）Intent 仍是同一个、extra 早已被消费，不再重复处理。
+        // 深链（android.urlSchemes）同样只在首次创建时入队，避免重建后重复交付。
+        // 这里必须与 creatingBridge 无关：bridge 初始化期间的 onNewIntent 已被跳过，首次创建只在此入队一次。
         if (savedInstanceState == null) {
+            AppControlPlugin.enqueueLink(getIntent());
             openShortcut(getIntent());
         }
     }
@@ -126,6 +137,9 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         setIntent(intent);
         super.onNewIntent(intent);
+        if (creatingBridge) return;
+        // 热启动深链交给 AppControl.takePendingLinks()；快捷方式 intent 没有 data，不受影响。
+        AppControlPlugin.enqueueLink(intent);
         openShortcut(intent);
     }
 

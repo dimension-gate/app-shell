@@ -2,3 +2,16 @@ node_modules/
 .DS_Store
 *.tgz
 /.appshell/
+# 本地环境与签名材料（示例 / 模板仍可提交）
+.env
+.env.*
+!.env.example
+!**/*.example
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+**/android-keystore.properties
+**/signing.properties
+**/signing.json

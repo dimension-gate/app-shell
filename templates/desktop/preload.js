@@ -348,11 +348,92 @@ const App = {
   getInfo: () => invoke('appshell:app:info'),
   /** 启动以来收到、还没取走的深链（含冷启动那一条）。 */
   takeUrls: () => invoke('appshell:app:takeUrls').then(urls => ({ urls })),
+  /** 桌面没有系统分享面板：主进程按契约 reject UNSUPPORTED。 */
+  share: options => invoke('appshell:app:share', options),
   addListener: (event, callback) => appEvents.add(event, callback),
 }
 
+// AppControl 复用 App 的 IPC，但把返回值映射到统一契约，不改变旧 App 插件。
 const AppControl = {
+  async getInfo() {
+    const { version, systemVersion, arch } = await invoke('appshell:app:info')
+    return {
+      appVersion: version,
+      // 桌面没有独立的数字 build；不能把点分版本号截断为整数。
+      build: 0,
+      platform: 'desktop',
+      osVersion: systemVersion,
+      arch,
+      deviceModel: null,
+    }
+  },
   openUrl: options => invoke('appshell:app:openUrl', options),
+  share: options => invoke('appshell:app:share', options),
+  takePendingLinks: () => App.takeUrls().then(({ urls }) => ({ links: urls.map(value => ({ kind: 'url', value })) })),
+}
+
+// ─── 通用能力组 v1（桌面）────────────────────────────────────
+// 9 个能力组：方法名与 web/index.js / 手机端一致。事件经各自的 IPC 通道转给页面。
+
+const notificationEvents = emitter()
+ipcRenderer.on('appshell:localnotifications:notification', (_event, data) => notificationEvents.emit('notification', data))
+
+const networkEvents = emitter()
+ipcRenderer.on('appshell:network:change', (_event, data) => networkEvents.emit('change', data))
+
+const privacyScreenEvents = emitter()
+ipcRenderer.on('appshell:privacyScreen:captureChanged', (_event, data) => privacyScreenEvents.emit('captureChanged', data))
+
+const Clipboard = {
+  writeText: options => invoke('appshell:clipboard:writeText', options),
+  readText: () => invoke('appshell:clipboard:readText'),
+  writeImage: options => invoke('appshell:clipboard:writeImage', options),
+  readImage: () => invoke('appshell:clipboard:readImage'),
+}
+
+const LocalNotifications = {
+  request: () => invoke('appshell:localNotifications:request'),
+  schedule: options => invoke('appshell:localNotifications:schedule', options),
+  cancel: options => invoke('appshell:localNotifications:cancel', options),
+  cancelAll: () => invoke('appshell:localNotifications:cancelAll'),
+  list: () => invoke('appshell:localNotifications:list'),
+  addListener: (event, callback) => notificationEvents.add(event, callback),
+}
+
+const SecureStorage = {
+  get: options => invoke('appshell:secureStorage:get', options),
+  set: options => invoke('appshell:secureStorage:set', options),
+  remove: options => invoke('appshell:secureStorage:remove', options),
+  clear: () => invoke('appshell:secureStorage:clear'),
+}
+
+const Network = {
+  getStatus: () => invoke('appshell:network:getStatus'),
+  addListener: (event, callback) => networkEvents.add(event, callback),
+}
+
+const Biometrics = {
+  available: () => invoke('appshell:biometrics:available'),
+  authenticate: options => invoke('appshell:biometrics:authenticate', options),
+}
+
+const ImagePicker = {
+  pick: options => invoke('appshell:imagePicker:pick', options ?? {}),
+}
+
+const Screen = {
+  setKeepAwake: options => invoke('appshell:screen:setKeepAwake', options),
+  setOrientation: options => invoke('appshell:screen:setOrientation', options),
+  setFullscreen: options => invoke('appshell:screen:setFullscreen', options),
+}
+
+const PrivacyScreen = {
+  setEnabled: options => invoke('appshell:privacyScreen:setEnabled', options),
+  addListener: (event, callback) => privacyScreenEvents.add(event, callback),
+}
+
+const FileSaver = {
+  save: options => invoke('appshell:fileSaver:save', options),
 }
 
 /** 热更新：与 Android 同名。页面入口首次绘制后调 notifyReady；activate 成功后主进程会原地重载页面。 */
@@ -487,5 +568,16 @@ contextBridge.exposeInMainWorld('appshell', {
     ...(capabilities.includes('screenCapture') ? { ScreenCapture } : {}),
     ...(capabilities.includes('workspace') ? { Workspace } : {}),
     ...(capabilities.includes('textExtract') ? { TextExtract } : {}),
+    // 通用能力组 v1（桌面）：barcodeScanner / audioPlayer / geolocation / haptics 桌面不实现。
+    ...(capabilities.includes('clipboard') ? { Clipboard } : {}),
+    ...(capabilities.includes('localNotifications') ? { LocalNotifications } : {}),
+    ...(capabilities.includes('secureStorage') ? { SecureStorage } : {}),
+    ...(capabilities.includes('network') ? { Network } : {}),
+    // Touch ID 只有 macOS 有；其它平台主进程也不注册，这里同样不暴露。
+    ...(capabilities.includes('biometrics') && process.platform === 'darwin' ? { Biometrics } : {}),
+    ...(capabilities.includes('imagePicker') ? { ImagePicker } : {}),
+    ...(capabilities.includes('screen') ? { Screen } : {}),
+    ...(capabilities.includes('privacyScreen') ? { PrivacyScreen } : {}),
+    ...(capabilities.includes('fileSaver') ? { FileSaver } : {}),
   },
 })

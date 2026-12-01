@@ -4,13 +4,59 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-import { webVersion } from './config.mjs'
+import { CAPABILITIES, webVersion } from './config.mjs'
 import { buildWeb, digestDirectory, listFiles, MANIFEST_FILE } from './web.mjs'
 import { HARMONY_BOOTSTRAP } from '../web/harmony.js'
 import { TEMPLATES, artifactName, copyDir, fail, log, outDir, run, sha256File, writeSha256, workDir } from './util.mjs'
 import { harmonyCheckPaths } from './toolchain.mjs'
 
-export const HARMONY_CAPABILITIES = ['recording']
+// Capabilities the HarmonyOS template implements. Anything else is reported through HARMONY_UNSUPPORTED.
+export const HARMONY_CAPABILITIES = ['recording', 'clipboard', 'localNotifications', 'secureStorage', 'network',
+  'audioPlayer', 'imagePicker', 'geolocation', 'screen', 'privacyScreen', 'fileSaver']
+
+// capability -> plugin name exposed to the Web bridge (PascalCase, same as every other platform).
+const HARMONY_PLUGINS = [
+  ['clipboard', 'Clipboard'],
+  ['localNotifications', 'LocalNotifications'],
+  ['secureStorage', 'SecureStorage'],
+  ['network', 'Network'],
+  ['audioPlayer', 'AudioPlayer'],
+  ['imagePicker', 'ImagePicker'],
+  ['geolocation', 'Geolocation'],
+  ['screen', 'Screen'],
+  ['privacyScreen', 'PrivacyScreen'],
+  ['fileSaver', 'FileSaver'],
+]
+
+// capability -> generated ArkTS boolean consumed by HarmonyBridge.ets.
+const HARMONY_ENABLED_CONSTANTS = [
+  ['clipboard', 'CLIPBOARD_ENABLED'],
+  ['localNotifications', 'LOCAL_NOTIFICATIONS_ENABLED'],
+  ['secureStorage', 'SECURE_STORAGE_ENABLED'],
+  ['network', 'NETWORK_ENABLED'],
+  ['audioPlayer', 'AUDIO_PLAYER_ENABLED'],
+  ['imagePicker', 'IMAGE_PICKER_ENABLED'],
+  ['geolocation', 'GEOLOCATION_ENABLED'],
+  ['screen', 'SCREEN_ENABLED'],
+  ['privacyScreen', 'PRIVACY_SCREEN_ENABLED'],
+  ['fileSaver', 'FILE_SAVER_ENABLED'],
+]
+
+/** A capability is compiled in only when the business config and harmony.capabilities both select it. */
+export function harmonyCapabilityEnabled(config, harmony, capability) {
+  return config.capabilities.includes(capability) && harmony.capabilities.includes(capability)
+}
+
+/** Plugin names advertised in APP_INFO, in a stable order. */
+export function harmonyPlugins(config, harmony) {
+  return [
+    'App',
+    ...(harmony.permissions.length ? ['Permissions'] : []),
+    ...(harmonyCapabilityEnabled(config, harmony, 'recording') ? ['WebRecording'] : []),
+    ...HARMONY_PLUGINS.filter(([capability]) => harmonyCapabilityEnabled(config, harmony, capability))
+      .map(([, plugin]) => plugin),
+  ]
+}
 const TOOLCHAIN_KEYS = ['nodeHome', 'sdkHome', 'hvigorw', 'javaHome', 'hapSignTool']
 const SIGNING_KEYS = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword', 'profile', 'certpath', 'signAlg']
 const SIGN_ALGS = ['SHA256withECDSA', 'SHA384withECDSA', 'SHA256withRSA', 'SHA384withRSA']
@@ -146,7 +192,7 @@ export function stageSite(source, destination) {
 
 function ets(value) { return JSON.stringify(value) }
 
-function webBundleSource({ origin, files, siteDir, harmony, info }) {
+function webBundleSource({ origin, files, siteDir, config, harmony, info }) {
   const entries = files.map(file => {
     const mime = mimeOf(file)
     return `  { path: ${ets(`/${file}`)}, resource: ${ets(`site/${file}`)}, mime: ${ets(TEXT_MIME.test(mime) ? `${mime};charset=utf-8` : mime)}, sha256: ${ets(sha256File(path.join(siteDir, file)))} }`
@@ -158,7 +204,9 @@ function webBundleSource({ origin, files, siteDir, harmony, info }) {
     `export const API_PREFIXES: string[] = ${ets(harmony.apiPrefixes)};`,
     `export const APP_INFO: string = ${ets(JSON.stringify(info))};`,
     `export const MICROPHONE_ENABLED: boolean = ${harmony.permissions.includes('microphone')};`,
-    `export const RECORDING_ENABLED: boolean = ${harmony.capabilities.includes('recording')};`,
+    `export const RECORDING_ENABLED: boolean = ${harmonyCapabilityEnabled(config, harmony, 'recording')};`,
+    ...HARMONY_ENABLED_CONSTANTS.map(([capability, name]) =>
+      `export const ${name}: boolean = ${harmonyCapabilityEnabled(config, harmony, capability)};`),
     `export const ERROR_TITLE: string = ${ets(harmony.strings.errorTitle)};`,
     `export const RETRY_LABEL: string = ${ets(harmony.strings.retryLabel)};`,
     'export const WEB_FILES: WebFile[] = [',
@@ -200,12 +248,28 @@ function projectFiles(config, harmony, dir) {
   strings(path.join(dir, 'AppScope/resources/base/element/string.json'), { app_name: config.app.name })
   const entryStrings = { module_desc: config.app.name, EntryAbility_label: config.app.name }
   if (harmony.permissions.includes('microphone')) entryStrings.microphone_reason = harmony.strings.microphoneReason
+  const enabled = capability => harmonyCapabilityEnabled(config, harmony, capability)
+  const location = enabled('geolocation') && config.permissions.includes('location')
+  const camera = enabled('imagePicker') && config.permissions.includes('camera')
+  if (location) entryStrings.location_reason = '用于获取当前位置'
+  if (camera) entryStrings.camera_reason = '用于拍照选择图片'
   strings(path.join(dir, 'entry/src/main/resources/base/element/string.json'), entryStrings)
-  const recording = harmony.capabilities.includes('recording')
+  const recording = enabled('recording')
   const permissions = [{ name: 'ohos.permission.INTERNET' }]
   if (recording) permissions.push({ name: 'ohos.permission.KEEP_BACKGROUND_RUNNING' })
   if (harmony.permissions.includes('microphone')) {
     permissions.push({ name: 'ohos.permission.MICROPHONE', reason: '$string:microphone_reason', usedScene: { abilities: ['EntryAbility'], when: 'always' } })
+  }
+  // Shell-internal permissions implied by a capability (not part of the business `permissions` list).
+  if (enabled('network')) permissions.push({ name: 'ohos.permission.GET_NETWORK_INFO' })
+  if (enabled('localNotifications')) permissions.push({ name: 'ohos.permission.PUBLISH_AGENT_REMINDER' })
+  if (location) {
+    for (const name of ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION']) {
+      permissions.push({ name, reason: '$string:location_reason', usedScene: { abilities: ['EntryAbility'], when: 'inuse' } })
+    }
+  }
+  if (camera) {
+    permissions.push({ name: 'ohos.permission.CAMERA', reason: '$string:camera_reason', usedScene: { abilities: ['EntryAbility'], when: 'inuse' } })
   }
   writeJson(path.join(dir, 'entry/src/main/module.json5'), { module: {
     name: 'entry', type: 'entry', description: '$string:module_desc', mainElement: 'EntryAbility',
@@ -255,11 +319,11 @@ export async function prebuildHarmony(config, env, { allowDirty }) {
   const info = {
     protocolVersion: 1, platform: 'harmony', id: harmony.bundleName, name: config.app.name,
     appVersion: harmony.version, build: harmony.versionCode, siteOrigin: target.siteOrigin, environment: env.name,
-    plugins: ['App', ...(harmony.permissions.length ? ['Permissions'] : []), ...(harmony.capabilities.includes('recording') ? ['WebRecording'] : [])],
+    plugins: harmonyPlugins(config, harmony),
   }
   fs.mkdirSync(path.join(dir, 'entry/src/main/ets/generated'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'entry/src/main/ets/generated/WebBundle.ets'),
-    webBundleSource({ origin: target.siteOrigin, files: [MANIFEST_FILE, ...staged.files], siteDir, harmony, info }))
+    webBundleSource({ origin: target.siteOrigin, files: [MANIFEST_FILE, ...staged.files], siteDir, config, harmony, info }))
   fs.writeFileSync(path.join(dir, 'entry/src/main/ets/generated/BridgeScript.ets'), bridgeScript())
   projectFiles(config, harmony, dir)
   copyIcon(config, harmony, dir)
@@ -351,3 +415,5 @@ export function doctorHarmony(config) {
   checks.push(['unzip（校验 HAP）', spawnSync('unzip', ['-v'], { stdio: 'ignore' }).status === 0])
   return checks
 }
+
+export const HARMONY_UNSUPPORTED = CAPABILITIES.filter(c => !HARMONY_CAPABILITIES.includes(c))

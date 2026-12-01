@@ -141,6 +141,30 @@ test('能力组与依赖字段联动', () => {
   assert.throws(() => parseConfig(unknown, '/repo'), /未知能力 bluetooth-le/)
 })
 
+test('移动端 hotUpdate.apply 只接受 next-launch：prompt 报迁移提示，原生自动更新仍生成', async () => {
+  for (const platform of ['android', 'ios']) {
+    const config = example()
+    config[platform].hotUpdate.apply = 'prompt'
+    assert.throws(() => parseConfig(config, '/repo'), /prompt/)
+    assert.throws(() => parseConfig(config, '/repo'), /next-launch/)
+  }
+  const unsupported = example()
+  unsupported.android.hotUpdate.apply = 'manual'
+  assert.throws(() => parseConfig(unsupported, '/repo'), /android\.hotUpdate\.apply: next-launch/)
+
+  // 默认 fixture 是 next-launch：生成的原生常量继续保留原生自动更新
+  const config = parseConfig(example(), '/repo')
+  const { appShellConfigJava } = await import('../src/android.mjs')
+  const { appShellConfigSwift } = await import('../src/ios.mjs')
+  assert.match(appShellConfigJava(config, environment(config, 'test')), /HOT_UPDATE_APPLY = "next-launch";/)
+  assert.match(appShellConfigSwift(config, environment(config, 'test')), /static let hotUpdateApply = "next-launch"/)
+
+  // 桌面 prompt 语义不变
+  const desktop = example()
+  desktop.desktop.hotUpdate.apply = 'prompt'
+  assert.doesNotThrow(() => parseConfig(desktop, '/repo'))
+})
+
 test('拒绝会注入原生代码的值', () => {
   const badPath = example(); badPath.navigation.shortcuts[0].path = "/');alert(1);//"
   assert.throws(() => parseConfig(badPath, '/repo'), ConfigError)

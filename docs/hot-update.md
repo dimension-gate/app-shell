@@ -57,7 +57,9 @@
 - `POST <endpointPrefix>/web-bundle-apply` → 立即启用已下载的包
 - `POST <endpointPrefix>/web-bundle-ready` → 确认当前包
 
-`prompt` 模式不会自动切换；页面确认后调用 `apply()` / `activate()` 再 `notifyReady()`。
+Android / iOS 只支持 `next-launch`，不再向页面暴露 `install` / `activate`；配置里写 `prompt` 会在校验时报错并提示迁移。迁移时改为 `next-launch`，删掉页面的安装 / 激活调用，再提高 `android.versionCode` / `ios.buildNumber` 重新构建并分发原生安装包；只发 Web 包不会更新桥接。
+
+桌面仍支持 `prompt`：不会自动切换，页面确认后调用 `apply()` / `activate()` 再 `notifyReady()`。
 
 ## 安全与边界
 

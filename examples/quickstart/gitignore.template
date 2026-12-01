@@ -1,0 +1,5 @@
+# Copy this file to .gitignore in the fixture copy. npm may rename or drop
+# dotfiles when it packs this example, so the rules are also kept here.
+dist/
+.appshell/
+node_modules/

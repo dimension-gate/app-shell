@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quickstart 原创图标：青绿色圆角方块 + 白色播放三角。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2F6F5E"
+        android:pathData="M24,6H84A18,18 0 0 1 102,24V84A18,18 0 0 1 84,102H24A18,18 0 0 1 6,84V24A18,18 0 0 1 24,6Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,37L74,54L44,71Z" />
+</vector>

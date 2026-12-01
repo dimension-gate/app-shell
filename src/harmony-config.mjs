@@ -56,7 +56,8 @@ export function validateHarmony(config, fail) {
   // 走真实网络的路径：目录前缀（自身与其下所有路径）或单个文件的完整路径（如 /demo/a.mp3，只放行这一个）。
   // 每段不能以 . 开头（排除 . / .. 与隐藏文件），不含查询、片段与编码字符。
   h.apiPrefixes.forEach((v, i) => text(v, `harmony.apiPrefixes[${i}]`, /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$/))
-  subset(h.capabilities, 'harmony.capabilities', config.capabilities, ['recording'])
+  subset(h.capabilities, 'harmony.capabilities', config.capabilities, ['recording', 'clipboard', 'localNotifications',
+    'secureStorage', 'network', 'audioPlayer', 'imagePicker', 'geolocation', 'screen', 'privacyScreen', 'fileSaver'])
   subset(h.permissions, 'harmony.permissions', config.permissions, ['microphone'])
   if (h.capabilities.includes('recording') && !h.permissions.includes('microphone')) fail('harmony.permissions', 'recording 需要 microphone')
   text(h.toolchainEnv, 'harmony.toolchainEnv', /^[A-Z][A-Z0-9_]*$/)

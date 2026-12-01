@@ -7,10 +7,12 @@ import http from 'node:http'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const wb = require('../templates/desktop/lib/webbundle.js')
 const site = require('../templates/desktop/lib/site.js')
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const APP = { appId: 'ai.example.app', environment: 'test' }
 const tmp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix))
@@ -171,4 +173,30 @@ test('热更新 next-launch：后台下载好的包，下次冷启动自动切�
   assert.equal(await fourth.checkNow(), 'known-bad', '也不再重新下载同一版本')
   const fixed = await start(baked, userData, { ...fakeRemote('1.0.2', tarball(webDir('1.0.2'))), apply: 'next-launch' })
   assert.equal(await fixed.checkNow(), 'installed', '修好后的新版本照常更新')
+})
+
+test('移动 OTA 桥只暴露 getInfo / notifyReady，页面不再能安装或激活热更新包', () => {
+  const java = fs.readFileSync(path.join(repoRoot,
+    'templates/android/capabilities/hotUpdate/main/java/cc/dimensiongate/appshell/WebBundleUpdaterPlugin.java'), 'utf8')
+  const swift = fs.readFileSync(path.join(repoRoot,
+    'templates/ios/swift/hotUpdate/WebBundleUpdaterPlugin.swift'), 'utf8')
+
+  const javaMethods = [...java.matchAll(/@PluginMethod\s+public void (\w+)\(PluginCall/g)].map(m => m[1]).sort()
+  assert.deepEqual(javaMethods, ['getInfo', 'notifyReady'], 'Android 公开面只剩 getInfo / notifyReady')
+  const swiftMethods = [...swift.matchAll(/CAPPluginMethod\(name: "(\w+)"/g)].map(m => m[1]).sort()
+  assert.deepEqual(swiftMethods, ['getInfo', 'notifyReady'], 'iOS 公开面只剩 getInfo / notifyReady')
+
+  // 页面不能再安装 / 激活，也不能指定服务目录原地热切换
+  for (const [platform, source] of [['Android', java], ['iOS', swift]]) {
+    assert.doesNotMatch(source, /void\s+(install|activate)\s*\(\s*PluginCall/, `${platform} 不应暴露 install/activate`)
+    assert.doesNotMatch(source, /func\s+(install|activate)\s*\(\s*_\s+call/, `${platform} 不应暴露 install/activate`)
+    assert.doesNotMatch(source, /setServerBasePath/, `${platform} 不应保留页面触发的目录切换`)
+  }
+
+  // 原生 next-launch 自动更新与坏包回退机制保留
+  assert.match(java, /AutoUpdate\.NEXT_LAUNCH\.equals\(AppShellConfig\.HOT_UPDATE_APPLY\)/)
+  assert.match(java, /static void prepareBeforeBridge\(Context context\)/)
+  assert.match(java, /AutoUpdate\.addBad\(/)
+  assert.match(swift, /hotUpdateApply == "next-launch"/)
+  assert.match(swift, /WebBundleStore\.confirmReady\(\)/)
 })

@@ -20,7 +20,8 @@ export interface HarmonyShellInfo {
   build: number
   siteOrigin: string
   environment: string
-  plugins: readonly ('App' | 'Permissions' | 'WebRecording')[]
+  plugins: readonly ('App' | 'Permissions' | 'WebRecording' | 'Clipboard' | 'LocalNotifications' | 'SecureStorage'
+    | 'Network' | 'AudioPlayer' | 'ImagePicker' | 'Geolocation' | 'Screen' | 'PrivacyScreen' | 'FileSaver')[]
 }
 /** Synchronous, origin-validated host identity; undefined outside the trusted Harmony main frame. */
 export function harmonyShellInfo(): HarmonyShellInfo | undefined
@@ -646,6 +647,7 @@ export interface AppLink {
   value: string
 }
 export interface AppControlPlugin {
+  getInfo(): Promise<AppInfo>
   /** 系统分享面板（iOS / Android） */
   shareText(options: { title?: string; text: string }): Promise<{ cancelled: boolean }>
   /** 在系统浏览器打开 http(s) URL；不会在外壳 WebView 内导航。 */
@@ -742,3 +744,202 @@ export interface DesktopAppShell {
   info: DesktopShellInfo | null
   plugins: AppShellPlugins
 }
+
+// ─── 通用能力组 v1（共享契约）────────────────────────────────────
+// 同名同语义；某平台没实现就不注册插件，xxxAvailable() 同步返回 false，方法抛「<Plugin> 不可用：当前壳没有启用 <capability> 能力」。
+// 所有方法返回 Promise；失败 reject 的错误对象带 code：INVALID_ARGUMENT / UNSUPPORTED / PERMISSION_DENIED / CANCELLED / FAILED / LOCKED_OUT。
+// 事件订阅（onXxx）返回 handle；插件不存在时返回一个空的 handle（remove 不做事）。
+
+export type NativePluginErrorCode =
+  | 'INVALID_ARGUMENT' | 'UNSUPPORTED' | 'PERMISSION_DENIED' | 'CANCELLED' | 'FAILED' | 'LOCKED_OUT'
+
+// Clipboard
+
+export interface ClipboardImage { data: string | null; mime: string | null }
+export function clipboardAvailable(): boolean
+export function writeClipboardText(text: string): Promise<{ ok: true }>
+/** 没有内容时 text 为 ''。 */
+export function readClipboardText(): Promise<{ text: string }>
+/** data 为 base64；mime 缺省 image/png。 */
+export function writeClipboardImage(options: { data: string; mime?: string }): Promise<{ ok: true }>
+export function readClipboardImage(): Promise<ClipboardImage>
+
+// LocalNotifications
+
+export type LocalNotificationPermissionStatus = 'granted' | 'denied' | 'prompt' | 'unsupported'
+export interface LocalNotification {
+  id: string
+  title: string
+  body: string
+  /** epoch ms */
+  at: number
+  data?: Record<string, unknown>
+}
+export interface LocalNotificationEvent { id: string; data?: Record<string, unknown> }
+export function localNotificationsAvailable(): boolean
+export function requestLocalNotificationPermission(): Promise<{ status: LocalNotificationPermissionStatus }>
+/** id 1-128 字符 [A-Za-z0-9._-]；at 必须晚于当前时间；最多 64 条。 */
+export function scheduleLocalNotification(options: {
+  id: string
+  title: string
+  body: string
+  /** epoch ms，必须晚于当前时间 */
+  at: number
+  data?: Record<string, unknown>
+}): Promise<{ id: string }>
+export function cancelLocalNotification(id: string): Promise<{ ok: true }>
+export function cancelAllLocalNotifications(): Promise<{ ok: true }>
+export function listLocalNotifications(): Promise<{ notifications: LocalNotification[] }>
+/** 用户点通知时触发。 */
+export function onLocalNotification(callback: (event: LocalNotificationEvent) => void): Promise<PluginListenerHandle>
+
+// SecureStorage
+
+export function secureStorageAvailable(): boolean
+export function secureStorageGet(key: string): Promise<{ value: string | null }>
+export function secureStorageSet(key: string, value: string): Promise<{ ok: true }>
+export function secureStorageRemove(key: string): Promise<{ ok: true }>
+export function secureStorageClear(): Promise<{ ok: true }>
+
+// Network
+
+export type NetworkType = 'wifi' | 'cellular' | 'ethernet' | 'none' | 'unknown'
+export interface NetworkStatus { connected: boolean; type: NetworkType; metered: boolean }
+export function networkAvailable(): boolean
+export function networkStatus(): Promise<NetworkStatus>
+export function onNetworkChange(callback: (status: NetworkStatus) => void): Promise<PluginListenerHandle>
+
+// BarcodeScanner（仅 Android / iOS）
+
+export interface BarcodeResult { text: string; format: string }
+export function barcodeScannerAvailable(): boolean
+/** 用户取消时 reject CANCELLED。 */
+export function scanBarcode(options?: { torch?: boolean }): Promise<BarcodeResult>
+
+// Biometrics
+
+export type BiometricKind = 'face' | 'fingerprint' | 'iris' | 'none'
+export function biometricsAvailable(): boolean
+/** 取消 reject CANCELLED；多次失败 / 锁定 reject LOCKED_OUT。 */
+export function authenticateBiometric(options: {
+  reason: string
+  title?: string
+  subtitle?: string
+  cancelLabel?: string
+}): Promise<{ success: true }>
+
+// AudioPlayer
+
+export type AudioPlayerState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
+export interface AudioStatus {
+  state: AudioPlayerState
+  positionMs: number
+  durationMs: number
+  error?: string
+}
+export function audioPlayerAvailable(): boolean
+/** url 只接受 https://；同一时刻最多 4 个实例。 */
+export function loadAudio(options: {
+  url: string
+  headers?: Record<string, string>
+  autoplay?: boolean
+  loop?: boolean
+}): Promise<{ id: string }>
+export function playAudio(id: string): Promise<{ ok: true }>
+export function pauseAudio(id: string): Promise<{ ok: true }>
+export function seekAudio(id: string, positionMs: number): Promise<{ ok: true }>
+export function stopAudio(id: string): Promise<{ ok: true }>
+/** volume 0..1 */
+export function setAudioVolume(id: string, volume: number): Promise<{ ok: true }>
+export function audioStatus(id: string): Promise<AudioStatus>
+export function onAudioStatus(callback: (status: AudioStatus) => void): Promise<PluginListenerHandle>
+
+// ImagePicker
+
+export interface PickedImageFile {
+  name: string
+  mime: string
+  size: number
+  /** base64 */
+  data: string
+}
+/** 用户取消返回 { files: [] }；source: 'camera' 时 limit 必须为 1。 */
+export function imagePickerAvailable(): boolean
+export function pickImages(options?: {
+  source?: 'library' | 'camera'
+  /** 1..9，默认 1 */
+  limit?: number
+  /** 默认 image */
+  mediaType?: 'image' | 'video' | 'any'
+}): Promise<{ files: PickedImageFile[] }>
+
+// Geolocation
+
+export interface GeoPosition {
+  latitude: number
+  longitude: number
+  accuracy: number
+  altitude: number | null
+  /** epoch ms */
+  timestamp: number
+}
+export interface GeoWatchEvent extends GeoPosition { id: string }
+/** timeoutMs 1000..60000（默认 10000）；超时 reject FAILED，未授权 reject PERMISSION_DENIED。 */
+export function geolocationAvailable(): boolean
+export function getCurrentPosition(options?: { timeoutMs?: number; highAccuracy?: boolean }): Promise<GeoPosition>
+export function watchPosition(): Promise<{ id: string }>
+export function clearWatchPosition(id: string): Promise<{ ok: true }>
+export function onPosition(callback: (position: GeoWatchEvent) => void): Promise<PluginListenerHandle>
+
+// Screen
+
+export type ScreenOrientation = 'portrait' | 'landscape' | 'auto'
+export function screenAvailable(): boolean
+export function setKeepAwake(enabled: boolean): Promise<{ ok: true }>
+export function setScreenOrientation(orientation: ScreenOrientation): Promise<{ ok: true }>
+/** iOS 没有全屏概念，reject UNSUPPORTED。 */
+export function setFullScreen(enabled: boolean): Promise<{ ok: true }>
+
+// Haptics（仅 Android / iOS）
+
+export type HapticImpactStyle = 'light' | 'medium' | 'heavy'
+export type HapticNotificationType = 'success' | 'warning' | 'error'
+export function hapticsAvailable(): boolean
+export function hapticImpact(style: HapticImpactStyle): Promise<{ ok: true }>
+export function hapticNotification(type: HapticNotificationType): Promise<{ ok: true }>
+/** durationMs 1..2000 */
+export function vibrateDevice(durationMs: number): Promise<{ ok: true }>
+
+// PrivacyScreen
+
+export function privacyScreenAvailable(): boolean
+export function setPrivacyScreenEnabled(enabled: boolean): Promise<{ ok: true }>
+export function onCaptureChanged(callback: (event: { captured: boolean }) => void): Promise<PluginListenerHandle>
+
+// FileSaver
+
+/** iOS 走系统分享面板回 { shared: true }，其它平台回保存路径；用户取消 reject CANCELLED。 */
+export function fileSaverAvailable(): boolean
+export function saveFile(options: { name: string; mime: string; data: string }): Promise<{ path: string } | { shared: true }>
+
+// AppControl 核心扩展
+
+export interface AppInfo {
+  appVersion: string
+  build: number
+  platform: 'android' | 'ios' | 'desktop' | 'harmony'
+  osVersion: string
+  arch: string
+  deviceModel: string | null
+}
+/** 优先 AppControl.getInfo；否则回退 window.appshell.info（桌面 / 鸿蒙）；都没有返回 null。 */
+export function appInfo(): Promise<AppInfo | DesktopShellInfo | null>
+/** 只允许 https / http / tel / mailto；其它协议 reject INVALID_ARGUMENT。 */
+export function openExternalUrl(url: string): Promise<{ opened: boolean }>
+/** 至少要有 text、url 或非空 files；files 最多 10 个；桌面端 reject UNSUPPORTED。 */
+export function shareContent(options: {
+  text?: string
+  url?: string
+  files?: { name: string; mime: string; data: string }[]
+}): Promise<{ shared: boolean }>
+export function takePendingLinks(): Promise<{ urls: string[] }>

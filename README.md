@@ -90,7 +90,7 @@ const canRecordNatively = nativeRecorderAvailable()
 | --- | --- | --- | --- | --- | --- |
 | 系统权限 | ✓ | ✓ | ✓ | ◐ 已声明权限 | — |
 | 录音 | ✓ 前台服务 | ✓ AVAudioEngine，后台采集需配置 | ✓ 网页采集、主进程落盘 | ◐ Web 采集与长时任务辅助 | — |
-| 热更新 | ✓ | ✓ 可复用兼容的 Android 包 | ✓ 主进程下载 | — | — |
+| 热更新 | ✓ 下次启动生效 | ✓ 下次启动生效，可复用兼容的 Android 包 | ✓ 主进程下载，支持 `prompt` | — | — |
 | 微信登录、支付、分享 | ✓ | ◐ 登录、分享 | — | — | — |
 | 内购 | — | ✓ StoreKit 2 | — | — | — |
 | 后台上传 | ✓ WorkManager | ✓ 后台 URLSession | ✓ 持久队列 | — | — |
@@ -101,6 +101,24 @@ const canRecordNatively = nativeRecorderAvailable()
 | 多窗口、托盘、菜单 | — | — | ✓ | — | — |
 | 后台通话 | ✓ 悬浮窗与前台服务 | ✓ 画中画 | — | — | — |
 | 后台摄像头、Pencil | — | ✓ | — | — | — |
+
+通用能力组（`clipboard` 等 13 个）只提供平台原语，插件名、方法与参数在支持的平台上一致，接口见[通用能力组文档](docs/capabilities-v3.md)：
+
+| 能力组 | Android | iOS | 桌面 | HarmonyOS | 小程序 |
+| --- | --- | --- | --- | --- | --- |
+| `clipboard` 剪贴板 | ✓ | ✓ | ✓ | ✓ | — |
+| `localNotifications` 本地通知 | ✓ | ✓ | ✓ | ✓ | — |
+| `secureStorage` 安全存储 | ✓ Keystore | ✓ Keychain | ✓ safeStorage | ◐ 应用沙箱，非加密 | — |
+| `network` 网络状态 | ✓ | ✓ | ✓ | ✓ | — |
+| `barcodeScanner` 扫码 | ✓ | ✓ | — | — | — |
+| `biometrics` 生物识别 | ✓ | ✓ | ◐ 仅 macOS Touch ID | — | — |
+| `audioPlayer` 音频播放 | ✓ | ✓ | — | ✓ | — |
+| `imagePicker` 选图 | ✓ | ✓ | ✓ | ✓ | — |
+| `geolocation` 定位 | ✓ | ✓ | — | ✓ | — |
+| `screen` 常亮、方向、全屏 | ✓ | ✓ | ✓ | ✓ | — |
+| `haptics` 触感 | ✓ | ✓ | — | — | — |
+| `privacyScreen` 防截屏 | ✓ | ✓ | ✓ | ✓ | — |
+| `fileSaver` 保存文件 | ✓ | ✓ | ✓ | ✓ | — |
 
 小程序通过 `<web-view>` 加载已部署的 HTTPS 站点。桌面端由 Electron 主进程在本机提供 Web 文件和 API 代理，支持 WebSocket；代理路径和目标地址见[配置文档](docs/config.md)。
 
@@ -115,7 +133,7 @@ appshell webbundle desktop  # tar.gz
 
 包和 `.sha256` 校验文件由你自己托管。包内的 `appshell-build.json` 记录应用 ID、环境、Web 版本、源码提交和 `sourceDirty`。客户端会拒绝跨 App、跨环境或带未提交改动的包。iOS 可以复用兼容的 Android ZIP，通过 `ios.hotUpdate.bundleAppId` 配置。
 
-`next-launch` 模式会在后台下载更新，下次冷启动切换。页面启动成功后调用 `notifyReady()`；连续两次冷启动未确认，客户端回退到内置版本。`prompt` 模式需由页面确认启用，详见[热更新文档](docs/hot-update.md)。
+Android / iOS 只支持 `apply: "next-launch"`：原生在后台下载更新，下次冷启动切换。页面只用 `WebBundleUpdater.getInfo()` 查看状态，启动成功后调用 `notifyReady()`；连续两次冷启动未确认，客户端回退到内置版本。移动端写 `prompt` 会在校验时报错并提示迁移：改为 `next-launch`，删掉页面对 `install` / `activate` 的调用，再提高 `android.versionCode` / `ios.buildNumber` 重新发安装包。桌面保留 `next-launch` 和 `prompt`（由页面确认启用），详见[热更新文档](docs/hot-update.md)。
 
 移动端热更新包没有数字签名。清单和 SHA-256 校验不验证发布者身份，请只用自己信任的 HTTPS 更新源。原生插件、权限和桥接层的变动，需要重新发安装包，不能靠热更新替换。
 
@@ -142,10 +160,10 @@ npm run check
 
 ## 文档
 
-- [配置参考](docs/config.md) · [工程生成流程](docs/design.md) · [能力与接口](docs/capabilities-v2.md)
+- [配置参考](docs/config.md) · [工程生成流程](docs/design.md) · [能力与接口](docs/capabilities-v2.md) · [通用能力组](docs/capabilities-v3.md)
 - [iOS 插件与签名](docs/ios-capabilities.md) · [桌面扩展](docs/desktop-extension.md) · [屏幕采集](docs/screen-capture.md)
 - [热更新](docs/hot-update.md) · [HarmonyOS](docs/harmony.md) · [微信小程序](docs/miniprogram.md)
-- [更新日志](CHANGELOG.md)
+- [安全策略](SECURITY.md) · [第三方声明](THIRD-PARTY-NOTICES.md) · [更新日志](CHANGELOG.md)
 
 给 AI 编程助手使用的操作指南见 [SKILL.md](SKILL.md)。可复制这句话给助手：`请按 SKILL.md，在 ./examples/demo 为我构建微信小程序工程 ZIP，只在本地构建，不上传。`
 

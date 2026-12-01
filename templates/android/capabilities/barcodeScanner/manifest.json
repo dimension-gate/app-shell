@@ -1,0 +1,5 @@
+{
+  "queries": "",
+  "application": "        <!-- 扫码：ZXing 的取景 Activity；竖屏，不对外导出。 -->\n        <activity\n            android:name=\"com.journeyapps.barcodescanner.CaptureActivity\"\n            android:exported=\"false\"\n            android:screenOrientation=\"portrait\"\n            tools:replace=\"android:screenOrientation\" />",
+  "permissions": ""
+}

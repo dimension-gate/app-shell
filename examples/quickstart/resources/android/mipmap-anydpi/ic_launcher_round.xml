@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quickstart 原创圆形图标。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2F6F5E"
+        android:pathData="M54,3A51,51 0 1 1 53.9,3Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,37L74,54L44,71Z" />
+</vector>

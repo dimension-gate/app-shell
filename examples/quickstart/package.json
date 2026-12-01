@@ -1,0 +1,9 @@
+{
+  "name": "appshell-quickstart",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal zero-dependency Dimension Gate quickstart example.",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

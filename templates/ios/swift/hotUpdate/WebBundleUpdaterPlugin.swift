@@ -11,8 +11,6 @@ final class WebBundleUpdaterPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "notifyReady", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "install", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "activate", returnType: CAPPluginReturnPromise),
     ]
 
     private enum Failure: Error { case http(Int), checksum, invalid(String) }
@@ -58,48 +56,6 @@ final class WebBundleUpdaterPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func notifyReady(_ call: CAPPluginCall) {
         WebBundleStore.confirmReady()
         call.resolve()
-    }
-
-    @objc func install(_ call: CAPPluginCall) {
-        guard let raw = call.getString("url"), let url = URL(string: raw), url.scheme == "https",
-              let version = call.getString("version"), WebBundleStore.isVersion(version),
-              let sha256 = call.getString("sha256").flatMap(Self.parseSha256)
-        else {
-            call.reject("install 需要 https 的 url、三段数字的 version 与 sha256")
-            return
-        }
-        self.queue.async {
-            do {
-                let directory = try self.install(url: url, version: version, sha256: sha256)
-                WebBundleStore.prune(keeping: version)
-                call.resolve(["path": directory.path])
-            } catch {
-                call.reject("热更新包安装失败: \(error)")
-            }
-        }
-    }
-
-    @objc func activate(_ call: CAPPluginCall) {
-        guard let version = call.getString("version"), WebBundleStore.isVersion(version) else {
-            call.reject("activate 需要 version")
-            return
-        }
-        // 只认自己解出来的那个目录；页面传来的 path 仅用于核对，不当成任意路径去加载
-        let directory = WebBundleStore.directory(version)
-        if let path = call.getString("path"), URL(fileURLWithPath: path).standardizedFileURL.path != directory.standardizedFileURL.path {
-            call.reject("path 与 version 不对应", "WEB_BUNDLE_CONTRACT_MISMATCH")
-            return
-        }
-        do { try WebBundleStore.validate(directory) } catch {
-            call.reject("\(error)", "WEB_BUNDLE_CONTRACT_MISMATCH")
-            return
-        }
-        WebBundleStore.setActive(version, attempts: 0)
-        DispatchQueue.main.async {
-            // 换服务目录并原地重载到新包
-            (self.bridge?.viewController as? CAPBridgeViewController)?.setServerBasePath(path: directory.path)
-            call.resolve()
-        }
     }
 
     // ── 下载与解压 ──────────────────────────────────────────────

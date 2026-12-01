@@ -210,3 +210,235 @@ test('小程序：openMiniProgramAction 只在小程序里跳到固定的通用�
   ])
   delete globalThis.window
 })
+
+// ─── 通用能力组 v1（共享契约）──────────────────────────────────
+
+// 可用性检查只看插件上对应方法是否存在。
+const NEW_AVAILABILITY = {
+  clipboardAvailable: ['Clipboard', 'writeText'],
+  localNotificationsAvailable: ['LocalNotifications', 'schedule'],
+  secureStorageAvailable: ['SecureStorage', 'get'],
+  networkAvailable: ['Network', 'getStatus'],
+  barcodeScannerAvailable: ['BarcodeScanner', 'scan'],
+  biometricsAvailable: ['Biometrics', 'authenticate'],
+  audioPlayerAvailable: ['AudioPlayer', 'load'],
+  imagePickerAvailable: ['ImagePicker', 'pick'],
+  geolocationAvailable: ['Geolocation', 'getCurrent'],
+  screenAvailable: ['Screen', 'setKeepAwake'],
+  hapticsAvailable: ['Haptics', 'impact'],
+  privacyScreenAvailable: ['PrivacyScreen', 'setEnabled'],
+  fileSaverAvailable: ['FileSaver', 'save'],
+}
+
+// 每个插件都用一个 Proxy 记录调用；未实现的方法也当函数返回，便于统一验证透传。
+function recordingPlugins(names) {
+  const calls = []
+  const plugins = {}
+  for (const name of names) {
+    plugins[name] = new Proxy({}, {
+      get(_target, method) {
+        if (method === 'addListener') {
+          return async (event, callback) => {
+            calls.push([name, 'addListener', event])
+            return { remove: async () => {} }
+          }
+        }
+        return async options => {
+          calls.push([name, method, options])
+          return { plugin: name, method }
+        }
+      },
+    })
+  }
+  return { plugins, calls }
+}
+
+const NEW_PLUGIN_NAMES = [...new Set(Object.values(NEW_AVAILABILITY).map(([name]) => name))]
+
+test('通用能力组：无壳时 13 个 xxxAvailable() 同步返回 false，有插件方法才为 true', async () => {
+  const api = await import('../web/index.js')
+  globalThis.window = {}
+  for (const name of Object.keys(NEW_AVAILABILITY)) assert.equal(api[name](), false, name)
+  globalThis.window = { Capacitor: { Plugins: {} } }
+  for (const name of Object.keys(NEW_AVAILABILITY)) assert.equal(api[name](), false, name)
+
+  globalThis.window = { Capacitor: { Plugins: { Clipboard: {} } } }
+  assert.equal(api.clipboardAvailable(), false)
+  globalThis.window = { Capacitor: { Plugins: { Clipboard: { writeText() {} } } } }
+  assert.equal(api.clipboardAvailable(), true)
+  // 桌面壳的插件挂在 window.appshell.plugins
+  globalThis.window = { appshell: { platform: 'desktop', plugins: { AudioPlayer: { load() {} } } } }
+  assert.equal(api.audioPlayerAvailable(), true)
+  delete globalThis.window
+})
+
+test('通用能力组：插件不可用时方法抛统一文案', async () => {
+  const api = await import('../web/index.js')
+  globalThis.window = {}
+  const calls = [
+    ['Clipboard', 'clipboard', () => api.writeClipboardText('x')],
+    ['LocalNotifications', 'localNotifications', () => api.scheduleLocalNotification({ id: 'n', title: 't', body: 'b', at: Date.now() + 1000 })],
+    ['SecureStorage', 'secureStorage', () => api.secureStorageGet('k')],
+    ['Network', 'network', () => api.networkStatus()],
+    ['BarcodeScanner', 'barcodeScanner', () => api.scanBarcode({})],
+    ['Biometrics', 'biometrics', () => api.authenticateBiometric({ reason: 'r' })],
+    ['AudioPlayer', 'audioPlayer', () => api.playAudio('a')],
+    ['ImagePicker', 'imagePicker', () => api.pickImages()],
+    ['Geolocation', 'geolocation', () => api.getCurrentPosition()],
+    ['Screen', 'screen', () => api.setKeepAwake(true)],
+    ['Haptics', 'haptics', () => api.hapticImpact('light')],
+    ['PrivacyScreen', 'privacyScreen', () => api.setPrivacyScreenEnabled(true)],
+    ['FileSaver', 'fileSaver', () => api.saveFile({ name: 'a.txt', mime: 'text/plain', data: '' })],
+  ]
+  for (const [plugin, capability, call] of calls) {
+    assert.throws(call, error => error instanceof Error &&
+      error.message === `${plugin} 不可用：当前壳没有启用 ${capability} 能力`, plugin)
+  }
+  assert.throws(() => api.openExternalUrl('https://example.com'), error => error instanceof Error &&
+    error.message === 'AppControl 不可用：当前壳没有启用 AppControl 能力')
+  delete globalThis.window
+})
+
+test('通用能力组：事件插件不存在时返回空 handle', async () => {
+  const api = await import('../web/index.js')
+  globalThis.window = {}
+  const subscriptions = [
+    () => api.onLocalNotification(() => {}),
+    () => api.onNetworkChange(() => {}),
+    () => api.onAudioStatus(() => {}),
+    () => api.onPosition(() => {}),
+    () => api.onCaptureChanged(() => {}),
+  ]
+  for (const subscribe of subscriptions) {
+    const handle = await subscribe()
+    assert.equal(typeof handle.remove, 'function')
+    await handle.remove()
+  }
+  delete globalThis.window
+})
+
+test('通用能力组：有插件时按契约透传参数与事件名', async () => {
+  const api = await import('../web/index.js')
+  const { plugins, calls } = recordingPlugins([...NEW_PLUGIN_NAMES, 'AppControl'])
+  globalThis.window = { Capacitor: { Plugins: plugins } }
+  const last = () => calls[calls.length - 1]
+
+  await api.writeClipboardText('hi')
+  assert.deepEqual(last(), ['Clipboard', 'writeText', { text: 'hi' }])
+  await api.readClipboardText()
+  assert.deepEqual(last(), ['Clipboard', 'readText', undefined])
+  await api.writeClipboardImage({ data: 'aGk=', mime: 'image/png' })
+  assert.deepEqual(last(), ['Clipboard', 'writeImage', { data: 'aGk=', mime: 'image/png' }])
+  await api.readClipboardImage()
+  assert.deepEqual(last(), ['Clipboard', 'readImage', undefined])
+
+  await api.requestLocalNotificationPermission()
+  assert.deepEqual(last(), ['LocalNotifications', 'request', undefined])
+  await api.scheduleLocalNotification({ id: 'n1', title: 't', body: 'b', at: 1, data: { k: 'v' } })
+  assert.deepEqual(last(), ['LocalNotifications', 'schedule', { id: 'n1', title: 't', body: 'b', at: 1, data: { k: 'v' } }])
+  await api.cancelLocalNotification('n1')
+  assert.deepEqual(last(), ['LocalNotifications', 'cancel', { id: 'n1' }])
+  await api.cancelAllLocalNotifications()
+  assert.deepEqual(last(), ['LocalNotifications', 'cancelAll', undefined])
+  await api.listLocalNotifications()
+  assert.deepEqual(last(), ['LocalNotifications', 'list', undefined])
+  await api.onLocalNotification(() => {})
+  assert.deepEqual(last(), ['LocalNotifications', 'addListener', 'notification'])
+
+  await api.secureStorageGet('k')
+  assert.deepEqual(last(), ['SecureStorage', 'get', { key: 'k' }])
+  await api.secureStorageSet('k', 'v')
+  assert.deepEqual(last(), ['SecureStorage', 'set', { key: 'k', value: 'v' }])
+  await api.secureStorageRemove('k')
+  assert.deepEqual(last(), ['SecureStorage', 'remove', { key: 'k' }])
+  await api.secureStorageClear()
+  assert.deepEqual(last(), ['SecureStorage', 'clear', undefined])
+
+  await api.networkStatus()
+  assert.deepEqual(last(), ['Network', 'getStatus', undefined])
+  await api.onNetworkChange(() => {})
+  assert.deepEqual(last(), ['Network', 'addListener', 'change'])
+
+  await api.scanBarcode()
+  assert.deepEqual(last(), ['BarcodeScanner', 'scan', {}])
+  await api.scanBarcode({ torch: true })
+  assert.deepEqual(last(), ['BarcodeScanner', 'scan', { torch: true }])
+
+  await api.authenticateBiometric({ reason: '解锁', title: 'T', subtitle: 'S', cancelLabel: '取消' })
+  assert.deepEqual(last(), ['Biometrics', 'authenticate', { reason: '解锁', title: 'T', subtitle: 'S', cancelLabel: '取消' }])
+
+  await api.loadAudio({ url: 'https://example.com/a.mp3', headers: { A: 'b' }, autoplay: true, loop: false })
+  assert.deepEqual(last(), ['AudioPlayer', 'load', { url: 'https://example.com/a.mp3', headers: { A: 'b' }, autoplay: true, loop: false }])
+  await api.playAudio('a1')
+  assert.deepEqual(last(), ['AudioPlayer', 'play', { id: 'a1' }])
+  await api.pauseAudio('a1')
+  assert.deepEqual(last(), ['AudioPlayer', 'pause', { id: 'a1' }])
+  await api.seekAudio('a1', 1500)
+  assert.deepEqual(last(), ['AudioPlayer', 'seek', { id: 'a1', positionMs: 1500 }])
+  await api.stopAudio('a1')
+  assert.deepEqual(last(), ['AudioPlayer', 'stop', { id: 'a1' }])
+  await api.setAudioVolume('a1', 0.5)
+  assert.deepEqual(last(), ['AudioPlayer', 'setVolume', { id: 'a1', volume: 0.5 }])
+  await api.audioStatus('a1')
+  assert.deepEqual(last(), ['AudioPlayer', 'getStatus', { id: 'a1' }])
+  await api.onAudioStatus(() => {})
+  assert.deepEqual(last(), ['AudioPlayer', 'addListener', 'status'])
+
+  await api.pickImages({ source: 'library', limit: 2, mediaType: 'image' })
+  assert.deepEqual(last(), ['ImagePicker', 'pick', { source: 'library', limit: 2, mediaType: 'image' }])
+
+  await api.getCurrentPosition({ timeoutMs: 5000, highAccuracy: false })
+  assert.deepEqual(last(), ['Geolocation', 'getCurrent', { timeoutMs: 5000, highAccuracy: false }])
+  await api.watchPosition()
+  assert.deepEqual(last(), ['Geolocation', 'watch', undefined])
+  await api.clearWatchPosition('w1')
+  assert.deepEqual(last(), ['Geolocation', 'clearWatch', { id: 'w1' }])
+  await api.onPosition(() => {})
+  assert.deepEqual(last(), ['Geolocation', 'addListener', 'position'])
+
+  await api.setKeepAwake(true)
+  assert.deepEqual(last(), ['Screen', 'setKeepAwake', { enabled: true }])
+  await api.setScreenOrientation('landscape')
+  assert.deepEqual(last(), ['Screen', 'setOrientation', { orientation: 'landscape' }])
+  await api.setFullScreen(false)
+  assert.deepEqual(last(), ['Screen', 'setFullscreen', { enabled: false }])
+
+  await api.hapticImpact('heavy')
+  assert.deepEqual(last(), ['Haptics', 'impact', { style: 'heavy' }])
+  await api.hapticNotification('success')
+  assert.deepEqual(last(), ['Haptics', 'notification', { type: 'success' }])
+  await api.vibrateDevice(50)
+  assert.deepEqual(last(), ['Haptics', 'vibrate', { durationMs: 50 }])
+
+  await api.setPrivacyScreenEnabled(true)
+  assert.deepEqual(last(), ['PrivacyScreen', 'setEnabled', { enabled: true }])
+  await api.onCaptureChanged(() => {})
+  assert.deepEqual(last(), ['PrivacyScreen', 'addListener', 'captureChanged'])
+
+  await api.saveFile({ name: 'a.txt', mime: 'text/plain', data: 'aGk=' })
+  assert.deepEqual(last(), ['FileSaver', 'save', { name: 'a.txt', mime: 'text/plain', data: 'aGk=' }])
+
+  await api.openExternalUrl('https://example.com/a')
+  assert.deepEqual(last(), ['AppControl', 'openUrl', { url: 'https://example.com/a' }])
+  await api.shareContent({ text: 't', url: 'https://example.com', files: [{ name: 'a', mime: 'image/png', data: 'aGk=' }] })
+  assert.deepEqual(last(), ['AppControl', 'share', { text: 't', url: 'https://example.com', files: [{ name: 'a', mime: 'image/png', data: 'aGk=' }] }])
+  await api.takePendingLinks()
+  assert.deepEqual(last(), ['AppControl', 'takePendingLinks', undefined])
+
+  delete globalThis.window
+})
+
+test('appInfo：优先 AppControl.getInfo，回退 window.appshell.info，都没有返回 null', async () => {
+  const { appInfo } = await import('../web/index.js')
+  const info = { appVersion: '1.0.0', build: 3, platform: 'ios', osVersion: '18.0', arch: 'arm64', deviceModel: null }
+  globalThis.window = {
+    Capacitor: { Plugins: { AppControl: { async getInfo() { return info } } } },
+    appshell: { info: { appVersion: 'fallback' } },
+  }
+  assert.deepEqual(await appInfo(), info)
+  globalThis.window = { appshell: { info: { appVersion: 'fallback' } } }
+  assert.deepEqual(await appInfo(), { appVersion: 'fallback' })
+  globalThis.window = {}
+  assert.equal(await appInfo(), null)
+  delete globalThis.window
+})

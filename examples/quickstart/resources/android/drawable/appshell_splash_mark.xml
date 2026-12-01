@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动画面图标：与 appshell.config.json theme.startupInk 同色的原创标记。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/appshell_startup_ink"
+        android:pathData="M30,24H78A6,6 0 0 1 84,30V78A6,6 0 0 1 78,84H30A6,6 0 0 1 24,78V30A6,6 0 0 1 30,24Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M47,40L68,54L47,68Z" />
+</vector>

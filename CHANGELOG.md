@@ -2,6 +2,12 @@
 
 本项目从这一版开始公开；此前没有公开版本，也没有需要迁移的公开历史。
 
+## 未发布
+
+- 通用能力组 v1：新增 `clipboard` / `localNotifications` / `secureStorage` / `network` / `barcodeScanner` / `biometrics` / `audioPlayer` / `imagePicker` / `geolocation` / `screen` / `haptics` / `privacyScreen` / `fileSaver` 共 13 个能力组，按平台编译；新增可选字段 `android.urlSchemes`（Android 深链）。平台矩阵与接口见 `docs/capabilities-v3.md`。
+- 新增 `examples/quickstart`：从 npm 包复制即可本地构建 Android / iOS 模拟器，不启用热更新或发布。
+- **破坏性变更**：移动端热更新只支持 `apply: "next-launch"`，原生后台下载、下次冷启动切换；`android.hotUpdate.apply` / `ios.hotUpdate.apply` 写 `prompt` 会报错并提示迁移，页面不再有 `install` / `activate` 入口。迁移后需提高 `android.versionCode` / `ios.buildNumber` 并重新分发原生安装包；桌面 `prompt` 不变。
+
 ## 0.25.0 — 首个公开版本（2026-11-30）
 
 - 本地构建：Android APK、iOS 模拟器包 / IPA、HarmonyOS HAP、桌面 dmg / exe / AppImage / 免安装目录、微信小程序工程 zip。产物统一写入 `.appshell/out/`，安装包与热更新包附带 SHA-256。

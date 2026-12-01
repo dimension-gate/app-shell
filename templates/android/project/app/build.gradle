@@ -159,6 +159,15 @@ dependencies {
     if (capabilities.contains('wechat')) {
         implementation "com.tencent.mm.opensdk:wechat-sdk-android:6.8.40"
     }
+    if (capabilities.contains('barcodeScanner')) {
+        implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    }
+    if (capabilities.contains('biometrics')) {
+        implementation 'androidx.biometric:biometric:1.1.0'
+    }
+    if (capabilities.contains('audioPlayer')) {
+        implementation 'androidx.media:media:1.7.0'
+    }
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -46,6 +46,20 @@ const SOURCES = {
     'RecorderSession.swift', 'NativeRecorderRecovery.swift'],
   hotUpdate: ['WebBundleUpdaterPlugin.swift', 'WebBundleStore.swift', 'ShellZip.swift'],
   screenCapture: ['ScreenCapturePlugin.swift', 'ScreenLease.swift', 'ScreenReplay.swift', 'AppShellScreenConfig.swift'],
+  // 通用能力组（与 Android / 桌面 / 鸿蒙同名同语义）
+  clipboard: ['ClipboardPlugin.swift'],
+  localNotifications: ['LocalNotificationsPlugin.swift', 'LocalNotificationCenter.swift'],
+  secureStorage: ['SecureStoragePlugin.swift'],
+  network: ['NetworkPlugin.swift'],
+  barcodeScanner: ['BarcodeScannerPlugin.swift'],
+  biometrics: ['BiometricsPlugin.swift'],
+  audioPlayer: ['AudioPlayerPlugin.swift'],
+  imagePicker: ['ImagePickerPlugin.swift'],
+  geolocation: ['GeolocationPlugin.swift'],
+  screen: ['ScreenPlugin.swift'],
+  haptics: ['HapticsPlugin.swift'],
+  privacyScreen: ['PrivacyScreenPlugin.swift'],
+  fileSaver: ['FileSaverPlugin.swift'],
 }
 // 广播上传扩展（screenCapture）的源码：扩展专有的 + 与 App 共用的租约 / 回放 + 生成的配置
 const BROADCAST_SOURCES = ['SampleHandler.swift', 'ReplayVideoFrame.swift']
@@ -129,6 +143,8 @@ export function appShellConfigSwift(config, env) {
   return `// 由 appshell prebuild 生成，来源：appshell.config.json。不要手改。
 enum AppShellConfig {
     static let appName = ${JSON.stringify(config.app.name)}
+    static let appVersion = ${JSON.stringify(config.ios.version)}
+    static let appBuild = ${config.ios.buildNumber}
     static let environment = ${JSON.stringify(env.name)}
     static let pullToRefresh = ${refresh.enabled}
     static let refreshBlockSelector: String? = ${refresh.blockSelector === null ? 'nil' : JSON.stringify(refresh.blockSelector)}
@@ -201,6 +217,27 @@ export function appShellPluginsSwift(capabilities, extensionPlugins = []) {
     // Apple 要求启动时就监听 Transaction.updates
     launch.push('        InAppPurchaseStore.shared.start()')
   }
+  // 通用能力组：插件名与 appshell.config.json 的 capability 一一对应
+  const capabilityPlugins = {
+    clipboard: 'ClipboardPlugin',
+    localNotifications: 'LocalNotificationsPlugin',
+    secureStorage: 'SecureStoragePlugin',
+    network: 'NetworkPlugin',
+    barcodeScanner: 'BarcodeScannerPlugin',
+    biometrics: 'BiometricsPlugin',
+    audioPlayer: 'AudioPlayerPlugin',
+    imagePicker: 'ImagePickerPlugin',
+    geolocation: 'GeolocationPlugin',
+    screen: 'ScreenPlugin',
+    haptics: 'HapticsPlugin',
+    privacyScreen: 'PrivacyScreenPlugin',
+    fileSaver: 'FileSaverPlugin',
+  }
+  for (const [capability, plugin] of Object.entries(capabilityPlugins)) {
+    if (capabilities.includes(capability)) lines.push(`        bridge.registerPluginInstance(${plugin}())`)
+  }
+  // 本地通知：冷启动点击可能早于 bridge 建好，先由进程级代理接住。
+  if (capabilities.includes('localNotifications')) launch.push('        LocalNotificationCenter.shared.start()')
   if (capabilities.includes('recording')) {
     lines.push('        bridge.registerPluginInstance(ShellMicrophonePlugin())')
     lines.push('        bridge.registerPluginInstance(NativeRecorderPlugin())')
@@ -276,6 +313,21 @@ function checkResources(dir) {
       fail(`ios.resources 只支持 AppIcon.appiconset 与 Splash.imageset，发现 ${entry}`)
     }
   }
+}
+
+/**
+ * iOS 工程需要的 UIBackgroundModes：只由能力组与配置显式推导（backgroundCall / audioPlayer 用 audio）。
+ * 业务扩展的 infoPlist 里的同名键在 configure.rb 里合并，不经过这里。
+ */
+export function iosBackgroundModes(config) {
+  const has = name => config.capabilities.includes(name)
+  return [
+    ...(has('recording') && config.ios.backgroundRecording ? ['audio'] : []),
+    ...(has('audioPlayer') ? ['audio'] : []),
+    ...(has('backgroundCall') ? ['audio'] : []),
+    ...(has('backgroundCamera') ? ['voip'] : []),
+    ...(has('push') ? ['remote-notification'] : []),
+  ]
 }
 
 export function prebuildIos(config, env, { allowDirty }) {
@@ -369,12 +421,7 @@ export function prebuildIos(config, env, { allowDirty }) {
       resources: layout.resources,
       deploymentTarget: config.ios.deploymentTarget,
       deviceFamily: config.ios.deviceFamily,
-      backgroundModes: [
-        ...(config.capabilities.includes('recording') && config.ios.backgroundRecording ? ['audio'] : []),
-        ...(config.capabilities.includes('backgroundCall') ? ['audio'] : []),
-        ...(config.capabilities.includes('backgroundCamera') ? ['voip'] : []),
-        ...(config.capabilities.includes('push') ? ['remote-notification'] : []),
-      ],
+      backgroundModes: iosBackgroundModes(config),
       requiresFullScreen: config.ios.requiresFullScreen ?? null,
       localizations: shellLocalizations,
       keyboardScrollLock: config.ios.keyboardScrollLock ?? false,

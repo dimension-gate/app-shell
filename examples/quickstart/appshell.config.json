@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "engine": "webview",
+  "app": {
+    "name": "Quickstart",
+    "version": "1.0.0"
+  },
+  "web": {
+    "command": [
+      "npm",
+      "run",
+      "build"
+    ],
+    "outDir": "dist",
+    "version": {
+      "packageJson": "package.json"
+    }
+  },
+  "environments": {
+    "test": {
+      "buildEnv": {},
+      "desktop": null
+    }
+  },
+  "capabilities": [],
+  "permissions": [],
+  "navigation": {
+    "nativeBackEvent": "quickstart:native-back",
+    "rootPages": [
+      {
+        "path": "/",
+        "childQuery": []
+      }
+    ],
+    "shortcuts": []
+  },
+  "theme": {
+    "startupBackground": "#FFFFFF",
+    "startupInk": "#21201E",
+    "startupActive": "#2F6F5E",
+    "legacyNavigationBar": "#000000"
+  },
+  "strings": {
+    "backAgainToDesktop": "Press back again to exit"
+  },
+  "wechat": null,
+  "push": null,
+  "screenCapture": null,
+  "workspace": null,
+  "android": {
+    "applicationId": "com.example.quickstart",
+    "versionCode": 1,
+    "storageDir": "Quickstart",
+    "resources": "resources/android",
+    "nativeHttp": false,
+    "signing": {
+      "propertiesFile": null
+    },
+    "hotUpdate": null,
+    "legacyActivities": [],
+    "extension": null
+  },
+  "ios": {
+    "bundleId": "com.example.quickstart",
+    "version": "1.0.0",
+    "buildNumber": 1,
+    "deploymentTarget": "15.0",
+    "deviceFamily": "1",
+    "teamId": null,
+    "resources": "resources/ios",
+    "nativeHttp": false,
+    "backgroundRecording": false,
+    "pullToRefresh": {
+      "enabled": false,
+      "blockSelector": null
+    },
+    "usageDescriptions": {},
+    "urlSchemes": [],
+    "associatedDomains": [],
+    "extension": null,
+    "hotUpdate": null
+  },
+  "desktop": null
+}

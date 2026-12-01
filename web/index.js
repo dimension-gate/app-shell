@@ -245,6 +245,10 @@ export function shellPermissions() {
 // ─── Harmony Web 录音辅助（采集仍由 getUserMedia / MediaRecorder 完成）────────
 
 /** 同步读取经过同源校验的 Harmony 身份；普通网页与其他壳返回 undefined。 */
+// 鸿蒙宿主可能暴露的插件名（与 web/harmony.js 的白名单、src/harmony.mjs 生成的一致）。
+const HARMONY_PLUGIN_NAMES = ['App', 'Permissions', 'WebRecording', 'Clipboard', 'LocalNotifications',
+  'SecureStorage', 'Network', 'AudioPlayer', 'ImagePicker', 'Geolocation', 'Screen', 'PrivacyScreen', 'FileSaver']
+
 export function harmonyShellInfo() {
   const w = globalThis.window
   if (w?.appshell?.platform !== 'harmony' || w.top !== w.self) return undefined
@@ -255,7 +259,7 @@ export function harmonyShellInfo() {
         typeof info.id !== 'string' || !info.id || typeof info.name !== 'string' || !info.name ||
         typeof info.appVersion !== 'string' || !info.appVersion ||
         !Number.isSafeInteger(info.build) || info.build < 1 || !Array.isArray(info.plugins) ||
-        !info.plugins.includes('App') || info.plugins.some(name => !['App', 'Permissions', 'WebRecording'].includes(name))) return undefined
+        !info.plugins.includes('App') || info.plugins.some(name => !HARMONY_PLUGIN_NAMES.includes(name))) return undefined
     return info
   } catch { return undefined }
 }
@@ -460,4 +464,285 @@ export function snapshotScreenSource(sourceId, { maxWidth, quality } = {}) {
 export async function captureScreenSource(sourceId, constraints = { video: true }) {
   await plugins().ScreenCapture.select({ sourceId })
   return navigator.mediaDevices.getDisplayMedia({ ...constraints, audio: false })
+}
+
+// ─── 通用能力组 v1（共享契约）──────────────────────────────────
+// 13 个能力组：同名同语义，某平台没实现就不注册插件；这里按插件方法是否存在降级。
+// 方法返回 Promise，失败 reject 带 code；事件订阅返回 { remove(): Promise<void> }。
+
+function nativePlugin(name, capability, method) {
+  const plugin = plugins()[name]
+  if (typeof plugin?.[method] !== 'function') {
+    throw new Error(`${name} 不可用：当前壳没有启用 ${capability} 能力`)
+  }
+  return plugin
+}
+
+function pluginAvailable(name, method) {
+  return typeof plugins()[name]?.[method] === 'function'
+}
+
+function pluginListener(name, event, callback) {
+  const plugin = plugins()[name]
+  if (typeof plugin?.addListener !== 'function') return Promise.resolve({ remove: async () => {} })
+  return Promise.resolve(plugin.addListener(event, callback))
+}
+
+// Clipboard
+
+export function clipboardAvailable() {
+  return pluginAvailable('Clipboard', 'writeText')
+}
+
+export function writeClipboardText(text) {
+  return nativePlugin('Clipboard', 'clipboard', 'writeText').writeText({ text })
+}
+
+export function readClipboardText() {
+  return nativePlugin('Clipboard', 'clipboard', 'readText').readText()
+}
+
+/** data 为 base64；mime 缺省 image/png。 */
+export function writeClipboardImage(options) {
+  return nativePlugin('Clipboard', 'clipboard', 'writeImage').writeImage(options)
+}
+
+export function readClipboardImage() {
+  return nativePlugin('Clipboard', 'clipboard', 'readImage').readImage()
+}
+
+// LocalNotifications
+
+export function localNotificationsAvailable() {
+  return pluginAvailable('LocalNotifications', 'schedule')
+}
+
+export function requestLocalNotificationPermission() {
+  return nativePlugin('LocalNotifications', 'localNotifications', 'request').request()
+}
+
+export function scheduleLocalNotification(options) {
+  return nativePlugin('LocalNotifications', 'localNotifications', 'schedule').schedule(options)
+}
+
+export function cancelLocalNotification(id) {
+  return nativePlugin('LocalNotifications', 'localNotifications', 'cancel').cancel({ id })
+}
+
+export function cancelAllLocalNotifications() {
+  return nativePlugin('LocalNotifications', 'localNotifications', 'cancelAll').cancelAll()
+}
+
+export function listLocalNotifications() {
+  return nativePlugin('LocalNotifications', 'localNotifications', 'list').list()
+}
+
+export function onLocalNotification(callback) {
+  return pluginListener('LocalNotifications', 'notification', callback)
+}
+
+// SecureStorage
+
+export function secureStorageAvailable() {
+  return pluginAvailable('SecureStorage', 'get')
+}
+
+export function secureStorageGet(key) {
+  return nativePlugin('SecureStorage', 'secureStorage', 'get').get({ key })
+}
+
+export function secureStorageSet(key, value) {
+  return nativePlugin('SecureStorage', 'secureStorage', 'set').set({ key, value })
+}
+
+export function secureStorageRemove(key) {
+  return nativePlugin('SecureStorage', 'secureStorage', 'remove').remove({ key })
+}
+
+export function secureStorageClear() {
+  return nativePlugin('SecureStorage', 'secureStorage', 'clear').clear()
+}
+
+// Network
+
+export function networkAvailable() {
+  return pluginAvailable('Network', 'getStatus')
+}
+
+export function networkStatus() {
+  return nativePlugin('Network', 'network', 'getStatus').getStatus()
+}
+
+export function onNetworkChange(callback) {
+  return pluginListener('Network', 'change', callback)
+}
+
+// BarcodeScanner（仅 Android / iOS）
+
+export function barcodeScannerAvailable() {
+  return pluginAvailable('BarcodeScanner', 'scan')
+}
+
+export function scanBarcode(options) {
+  return nativePlugin('BarcodeScanner', 'barcodeScanner', 'scan').scan(options ?? {})
+}
+
+// Biometrics
+
+export function biometricsAvailable() {
+  return pluginAvailable('Biometrics', 'authenticate')
+}
+
+export function authenticateBiometric(options) {
+  return nativePlugin('Biometrics', 'biometrics', 'authenticate').authenticate(options)
+}
+
+// AudioPlayer
+
+export function audioPlayerAvailable() {
+  return pluginAvailable('AudioPlayer', 'load')
+}
+
+export function loadAudio(options) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'load').load(options)
+}
+
+export function playAudio(id) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'play').play({ id })
+}
+
+export function pauseAudio(id) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'pause').pause({ id })
+}
+
+export function seekAudio(id, positionMs) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'seek').seek({ id, positionMs })
+}
+
+export function stopAudio(id) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'stop').stop({ id })
+}
+
+export function setAudioVolume(id, volume) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'setVolume').setVolume({ id, volume })
+}
+
+export function audioStatus(id) {
+  return nativePlugin('AudioPlayer', 'audioPlayer', 'getStatus').getStatus({ id })
+}
+
+export function onAudioStatus(callback) {
+  return pluginListener('AudioPlayer', 'status', callback)
+}
+
+// ImagePicker
+
+export function imagePickerAvailable() {
+  return pluginAvailable('ImagePicker', 'pick')
+}
+
+export function pickImages(options) {
+  return nativePlugin('ImagePicker', 'imagePicker', 'pick').pick(options ?? {})
+}
+
+// Geolocation
+
+export function geolocationAvailable() {
+  return pluginAvailable('Geolocation', 'getCurrent')
+}
+
+export function getCurrentPosition(options) {
+  return nativePlugin('Geolocation', 'geolocation', 'getCurrent').getCurrent(options ?? {})
+}
+
+export function watchPosition() {
+  return nativePlugin('Geolocation', 'geolocation', 'watch').watch()
+}
+
+export function clearWatchPosition(id) {
+  return nativePlugin('Geolocation', 'geolocation', 'clearWatch').clearWatch({ id })
+}
+
+export function onPosition(callback) {
+  return pluginListener('Geolocation', 'position', callback)
+}
+
+// Screen
+
+export function screenAvailable() {
+  return pluginAvailable('Screen', 'setKeepAwake')
+}
+
+export function setKeepAwake(enabled) {
+  return nativePlugin('Screen', 'screen', 'setKeepAwake').setKeepAwake({ enabled })
+}
+
+export function setScreenOrientation(orientation) {
+  return nativePlugin('Screen', 'screen', 'setOrientation').setOrientation({ orientation })
+}
+
+export function setFullScreen(enabled) {
+  return nativePlugin('Screen', 'screen', 'setFullscreen').setFullscreen({ enabled })
+}
+
+// Haptics（仅 Android / iOS）
+
+export function hapticsAvailable() {
+  return pluginAvailable('Haptics', 'impact')
+}
+
+export function hapticImpact(style) {
+  return nativePlugin('Haptics', 'haptics', 'impact').impact({ style })
+}
+
+export function hapticNotification(type) {
+  return nativePlugin('Haptics', 'haptics', 'notification').notification({ type })
+}
+
+export function vibrateDevice(durationMs) {
+  return nativePlugin('Haptics', 'haptics', 'vibrate').vibrate({ durationMs })
+}
+
+// PrivacyScreen
+
+export function privacyScreenAvailable() {
+  return pluginAvailable('PrivacyScreen', 'setEnabled')
+}
+
+export function setPrivacyScreenEnabled(enabled) {
+  return nativePlugin('PrivacyScreen', 'privacyScreen', 'setEnabled').setEnabled({ enabled })
+}
+
+export function onCaptureChanged(callback) {
+  return pluginListener('PrivacyScreen', 'captureChanged', callback)
+}
+
+// FileSaver
+
+export function fileSaverAvailable() {
+  return pluginAvailable('FileSaver', 'save')
+}
+
+export function saveFile(options) {
+  return nativePlugin('FileSaver', 'fileSaver', 'save').save(options)
+}
+
+// AppControl 核心扩展
+
+export async function appInfo() {
+  const plugin = plugins().AppControl
+  if (typeof plugin?.getInfo === 'function') return plugin.getInfo()
+  return globalThis.window?.appshell?.info ?? null
+}
+
+export function openExternalUrl(url) {
+  return nativePlugin('AppControl', 'AppControl', 'openUrl').openUrl({ url })
+}
+
+export function shareContent(options) {
+  return nativePlugin('AppControl', 'AppControl', 'share').share(options)
+}
+
+export function takePendingLinks() {
+  return nativePlugin('AppControl', 'AppControl', 'takePendingLinks').takePendingLinks()
 }

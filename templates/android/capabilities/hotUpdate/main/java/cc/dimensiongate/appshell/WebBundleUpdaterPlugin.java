@@ -21,8 +21,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
@@ -41,7 +39,7 @@ import java.util.zip.ZipInputStream;
  * bridge 启动时会读它并校验目录存在。Capacitor 的 isNewBinary 只识别版本变化，
  * 所以 MainActivity 在 bridge 创建前按 APK 安装时间和内嵌 Bundle SHA 清理旧热更。
  *
- * 坏包防护是两阶段确认：activate 后 confirmed=false，JS 启动成功要调 notifyReady；
+ * 坏包防护是两阶段确认：待启用包切换到服务目录后 confirmed=false，JS 启动成功要调 notifyReady；
  * 连续两次冷启动都没等到确认，就认定包是坏的，回退内置产物。没有这道闸，
  * 一个白屏的热更新包会把没有商店可回滚的用户永远关在门外。
  *
@@ -60,7 +58,6 @@ public class WebBundleUpdaterPlugin extends Plugin {
     private static final long MAX_EXTRACTED_BYTES = 500L * 1024 * 1024;
     private static final int MAX_ZIP_ENTRIES = 20_000;
     private static final int MAX_TEXT_BYTES = 64 * 1024;
-    private static final String VERSION_PATTERN = "\\d+\\.\\d+\\.\\d+";
     private static final Pattern CHROMIUM_VERSION = Pattern.compile("\\bChrome/(\\d+)\\.");
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -216,93 +213,6 @@ public class WebBundleUpdaterPlugin extends Plugin {
         if (activePath != null && !activePath.isEmpty()) {
             ownPrefs().edit().putBoolean(KEY_CONFIRMED, true).putInt(KEY_ATTEMPTS, 0).apply();
         }
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void install(PluginCall call) {
-        if (!requireSupportedWebView(call)) return;
-        String url = call.getString("url");
-        String version = call.getString("version");
-        String sha256 = call.getString("sha256");
-        boolean https;
-        try {
-            https = url != null && "https".equalsIgnoreCase(new URI(url).getScheme());
-        } catch (URISyntaxException ignored) {
-            https = false;
-        }
-        if (!https || version == null || sha256 == null || !version.matches(VERSION_PATTERN)) {
-            call.reject("install 需要 https 的 url、三段数字的 version 与 sha256");
-            return;
-        }
-        executor.execute(() -> {
-            // 已经解压过同版本（上次下载后用户点了"稍后"）就直接复用，不再下载
-            File existing = new File(bundlesRoot(getContext()), version);
-            if (new File(existing, "index.html").isFile()) {
-                try {
-                    WebBundleContract.validatePublishedBundle(existing);
-                    JSObject result = new JSObject();
-                    result.put("path", existing.getAbsolutePath());
-                    call.resolve(result);
-                    return;
-                } catch (IOException ignored) {
-                    EmbeddedWebBundleState.deleteRecursively(existing);
-                }
-            }
-            File zip = new File(getContext().getCacheDir(), "webbundle-" + version + ".zip");
-            try {
-                download(url, zip, sha256);
-                File bundleDir = extract(zip, version);
-                pruneOldBundles(bundleDir.getName());
-                JSObject result = new JSObject();
-                result.put("path", bundleDir.getAbsolutePath());
-                call.resolve(result);
-            } catch (Exception e) {
-                call.reject("热更新包安装失败: " + e.getMessage(), e);
-            } finally {
-                //noinspection ResultOfMethodCallIgnored
-                zip.delete();
-            }
-        });
-    }
-
-    @PluginMethod
-    public void activate(PluginCall call) {
-        if (!requireSupportedWebView(call)) return;
-        // 只认自己解出来的目录，页面传来的 path 仅用于核对
-        String version = call.getString("version");
-        if (version == null || !version.matches(VERSION_PATTERN)) {
-            call.reject("activate 需要三段数字的 version");
-            return;
-        }
-        String path = call.getString("path");
-        File dir = new File(bundlesRoot(getContext()), version);
-        if (path != null) {
-            boolean matches;
-            try {
-                matches = new File(path).getCanonicalPath().equals(dir.getCanonicalPath());
-            } catch (IOException ignored) {
-                matches = false;
-            }
-            if (!matches) {
-                call.reject("path 与 version 不对应", "WEB_BUNDLE_CONTRACT_MISMATCH");
-                return;
-            }
-        }
-        try {
-            WebBundleContract.validatePublishedBundle(dir);
-        } catch (IOException error) {
-            call.reject(error.getMessage(), "WEB_BUNDLE_CONTRACT_MISMATCH", error);
-            return;
-        }
-        capPrefs().edit().putString(WebView.CAP_SERVER_PATH, dir.getAbsolutePath()).apply();
-        ownPrefs().edit()
-            .putBoolean(KEY_CONFIRMED, false)
-            .putInt(KEY_ATTEMPTS, 0)
-            .putString(KEY_VERSION, version)
-            .apply();
-        // setServerBasePath 内部会 post 一次 loadUrl，等价于原地重载到新包
-        getActivity().runOnUiThread(() -> getBridge().setServerBasePath(dir.getAbsolutePath()));
         call.resolve();
     }
 

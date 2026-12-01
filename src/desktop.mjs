@@ -24,7 +24,11 @@ export function macUsageDescriptions(config) {
   return { ...out, ...config.desktop.mac.usageDescriptions }
 }
 
-export const DESKTOP_CAPABILITIES = ['recording', 'backgroundUpload', 'hotUpdate', 'windows', 'system', 'screenCapture', 'workspace', 'textExtract', 'systemAudio']
+export const DESKTOP_CAPABILITIES = [
+  'recording', 'backgroundUpload', 'hotUpdate', 'windows', 'system', 'screenCapture', 'workspace', 'textExtract', 'systemAudio',
+  // 通用能力组 v1：桌面实现 9 个（barcodeScanner / audioPlayer / geolocation / haptics 桌面不做）
+  'clipboard', 'localNotifications', 'secureStorage', 'network', 'biometrics', 'imagePicker', 'screen', 'privacyScreen', 'fileSaver',
+]
 
 /** 系统声音采集随包的 audiotee（Core Audio process tap，macOS 14.2+，通用二进制）：外壳自己的依赖，不要业务仓库提供。 */
 export function audioteeBinary() {

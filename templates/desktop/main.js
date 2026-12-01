@@ -18,6 +18,16 @@ const { createScreenCapture } = require('./lib/screen')
 const { menuTemplate } = require('./lib/menu')
 const { adoptLegacySitePort, resetSessionIfEnvironmentChanged } = require('./lib/upgrade')
 const { createWorkspace } = require('./lib/workspace')
+// 通用能力组 v1（桌面已实现的部分）
+const { createClipboard } = require('./lib/clipboard')
+const { createLocalNotifications } = require('./lib/localnotifications')
+const { createSecureStorage } = require('./lib/securestorage')
+const { createNetwork } = require('./lib/network')
+const { createBiometrics } = require('./lib/biometrics')
+const { createImagePicker } = require('./lib/imagepicker')
+const { createScreenControl } = require('./lib/screencontrol')
+const { createPrivacyScreen } = require('./lib/privacyscreen')
+const { createFileSaver } = require('./lib/filesaver')
 
 const shellConfig = JSON.parse(fs.readFileSync(path.join(__dirname, 'appshell.json'), 'utf8'))
 const WEB_ROOT = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, 'web')
@@ -344,14 +354,23 @@ async function main() {
   }))
   guard.handle('appshell:app:takeUrls', async () => pendingUrls.splice(0))
   guard.handle('appshell:app:openUrl', async ({ url }) => {
-    if (typeof url !== 'string' || url.length > 4096) throw new Error('url must be an http(s) URL')
+    if (typeof url !== 'string' || url.length > 4096) throw new Error('INVALID_ARGUMENT: url 无效')
     let parsed
-    try { parsed = new URL(url) } catch { throw new Error('url must be an http(s) URL') }
-    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) {
-      throw new Error('url must be an http(s) URL')
+    try { parsed = new URL(url) } catch { throw new Error('INVALID_ARGUMENT: url 无效') }
+    const allowed = ['http:', 'https:', 'tel:', 'mailto:']
+    if (!allowed.includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new Error('INVALID_ARGUMENT: 只允许 https / http / tel / mailto 链接')
+    }
+    // tel / mailto 没有 hostname，必须还有内容；http(s) 必须有主机名
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' ? !parsed.hostname : !parsed.pathname) {
+      throw new Error('INVALID_ARGUMENT: 只允许 https / http / tel / mailto 链接')
     }
     await shell.openExternal(parsed.toString())
     return { opened: true }
+  })
+  // 桌面没有系统分享面板：方法存在，但按契约 reject UNSUPPORTED。
+  guard.handle('appshell:app:share', async () => {
+    throw new Error('UNSUPPORTED: 桌面端不支持系统分享')
   })
   registerPermissions({
     guard,
@@ -438,6 +457,37 @@ async function main() {
     createScreenCapture({ electron: require('electron'), isTrusted }).register(guard)
   }
 
+  // ─── 通用能力组 v1（桌面）────────────────────────────────────
+  // 桌面实现了 9 个：clipboard / localNotifications / secureStorage / network /
+  // biometrics（仅 macOS Touch ID）/ imagePicker / screen / privacyScreen / fileSaver。
+  // barcodeScanner / audioPlayer / geolocation / haptics 桌面不实现：不注册插件、不挂 handler。
+  const electron = require('electron')
+  const parentWindow = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
+  let localNotifications = null
+  let network = null
+  let screenControl = null
+  if (shellConfig.capabilities.includes('clipboard')) createClipboard({ electron }).register(guard)
+  if (shellConfig.capabilities.includes('localNotifications')) {
+    localNotifications = createLocalNotifications({ electron, send })
+    localNotifications.register(guard)
+  }
+  if (shellConfig.capabilities.includes('secureStorage')) createSecureStorage({ electron, userDataDir: userData }).register(guard)
+  if (shellConfig.capabilities.includes('network')) {
+    network = createNetwork({ electron, send })
+    network.register(guard)
+  }
+  // Touch ID 只有 macOS：其它平台不注册这个插件，Web 端按插件缺失降级。
+  if (shellConfig.capabilities.includes('biometrics') && process.platform === 'darwin') {
+    createBiometrics({ electron }).register(guard)
+  }
+  if (shellConfig.capabilities.includes('imagePicker')) createImagePicker({ electron, mainWindow: parentWindow }).register(guard)
+  if (shellConfig.capabilities.includes('screen')) {
+    screenControl = createScreenControl({ electron, mainWindow: parentWindow })
+    screenControl.register(guard)
+  }
+  if (shellConfig.capabilities.includes('privacyScreen')) createPrivacyScreen({ mainWindow: parentWindow, send }).register(guard)
+  if (shellConfig.capabilities.includes('fileSaver')) createFileSaver({ electron, mainWindow: parentWindow }).register(guard)
+
   if (shellConfig.capabilities.includes('workspace')) {
     const electron = require('electron')
     const parent = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
@@ -514,6 +564,9 @@ async function main() {
     systemAudio?.stopAll()
     windowManager?.closeAll()
     systemShell?.destroy()
+    localNotifications?.stop()
+    network?.stop()
+    screenControl?.stop()
     uploader?.stop()
     webBundles?.stop()
     site.server.close()

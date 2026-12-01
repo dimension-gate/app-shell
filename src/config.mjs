@@ -14,7 +14,10 @@ export const CAPABILITIES = ['recording', 'hotUpdate', 'wechat', 'push', 'backgr
   // 后台通话 / 摄像头 / Apple Pencil 输入原语；按平台生成对应插件。
   'backgroundCall', 'backgroundCamera', 'pencilDrawing',
   // App Store 内购（StoreKit 2 原语，只有 iOS；见 docs/ios-capabilities.md）
-  'inAppPurchase']
+  'inAppPurchase',
+  // 通用能力组 v1（共享契约；按平台生成插件，没实现的平台不注册，网页按插件是否存在降级）
+  'clipboard', 'localNotifications', 'secureStorage', 'network', 'barcodeScanner', 'biometrics',
+  'audioPlayer', 'imagePicker', 'geolocation', 'screen', 'haptics', 'privacyScreen', 'fileSaver']
 // 业务声明会用到的系统权限；只有声明的才写进 Manifest / Info.plist、编入 iOS 对应代码。
 export const PERMISSIONS = ['microphone', 'camera', 'notifications', 'photos', 'location']
 // iOS 权限说明键（notifications 不需要说明文字）
@@ -208,6 +211,10 @@ function parseWebviewConfig(config, root) {
   }
   if (has('recording') && !declared.has('microphone')) fail('permissions', '启用 recording 能力时必须声明 microphone')
   if (has('push') && !declared.has('notifications')) fail('permissions', '启用 push 能力时必须声明 notifications')
+  // 通用能力组 v1：条码 / 定位 / 本地通知依赖系统权限；imagePicker 的相册选择不需要权限，不强制。
+  if (has('barcodeScanner') && !declared.has('camera')) fail('permissions', '启用 barcodeScanner 能力时必须声明 camera')
+  if (has('geolocation') && !declared.has('location')) fail('permissions', '启用 geolocation 能力时必须声明 location')
+  if (has('localNotifications') && !declared.has('notifications')) fail('permissions', '启用 localNotifications 能力时必须声明 notifications')
 
   if (has('push')) {
     const push = object(config.push, 'push')
@@ -358,7 +365,7 @@ function parseWebviewConfig(config, root) {
 
   const android = object(config.android, 'android')
   only(android, 'android', ['applicationId', 'versionCode', 'storageDir', 'resources', 'nativeHttp',
-    'signing', 'hotUpdate', 'legacyActivities', 'extension'], ['versionCodeBase'])
+    'signing', 'hotUpdate', 'legacyActivities', 'extension'], ['versionCodeBase', 'urlSchemes'])
   // 业务扩展：通用能力组覆盖不了的原生代码，作为一个 Android 库模块（Java / Kotlin、资源、Manifest、单测）随包编进去。
   // 没有就写 null。见 docs/desktop-extension.md「Android」。
   nullable(android.extension, 'android.extension', (value, where) => {
@@ -386,15 +393,25 @@ function parseWebviewConfig(config, root) {
   string(android.storageDir, 'android.storageDir', /^[A-Za-z0-9][A-Za-z0-9 _-]{0,40}$/, '只含字母、数字、空格、_、-')
   relativePath(android.resources, 'android.resources')
   boolean(android.nativeHttp, 'android.nativeHttp')
+  // App 深链（Android）：系统交给 App 的自定义 scheme，格式与 ios.urlSchemes 相同；缺省视为 []，
+  // 不改成必填，避免破坏所有现有配置。到达的链接进 AppControl.takePendingLinks。
+  const androidUrlSchemes = 'urlSchemes' in android ? android.urlSchemes : []
+  if (!Array.isArray(androidUrlSchemes)) fail('android.urlSchemes', '必须是数组（没有就省略），如 ["myapp"]')
+  androidUrlSchemes.forEach((scheme, i) => string(scheme, `android.urlSchemes[${i}]`, /^[a-z][a-z0-9+.-]{1,30}$/, '小写自定义 URL scheme，如 myapp'))
+  if (new Set(androidUrlSchemes).size !== androidUrlSchemes.length) fail('android.urlSchemes', '有重复')
   const signing = object(android.signing, 'android.signing')
   only(signing, 'android.signing', ['propertiesFile'])
   nullable(signing.propertiesFile, 'android.signing.propertiesFile', (v, w) => string(v, w))
-  // 热更新：开了 hotUpdate 必填。apply=next-launch 时原生自己后台查、下载，下次冷启动切换；
-  // latestUrl 每个环境一条（壳里烘的是哪个环境，就查哪个环境），返回 { version, url }。
+  // 热更新：开了 hotUpdate 必填。移动端只支持 apply=next-launch：原生自己后台查、下载，下次冷启动切换；
+  // 页面不再有安装/激活入口，prompt 已收回。latestUrl 每个环境一条（壳里烘的是哪个环境，就查哪个环境），返回 { version, url }。
   if (config.capabilities.includes('hotUpdate')) {
     const hot = object(android.hotUpdate, 'android.hotUpdate')
     only(hot, 'android.hotUpdate', ['apply', 'latestUrl'])
-    if (!['next-launch', 'prompt'].includes(hot.apply)) fail('android.hotUpdate.apply', 'next-launch 或 prompt')
+    if (hot.apply !== 'next-launch') {
+      fail('android.hotUpdate.apply', hot.apply === 'prompt'
+        ? '移动端已移除页面安装/激活入口，prompt 请迁移为 next-launch（原生下次冷启动自动切换）'
+        : 'next-launch（移动端只支持原生下次冷启动自动切换）')
+    }
     const urls = object(hot.latestUrl, 'android.hotUpdate.latestUrl')
     for (const name of Object.keys(config.environments)) {
       string(urls[name], `android.hotUpdate.latestUrl.${name}`, /^https:\/\/[^\s"\\]+$/, '该环境查询最新热更新包的 https 地址')
@@ -416,12 +433,16 @@ function parseWebviewConfig(config, root) {
   if (!['1', '1,2'].includes(ios.deviceFamily)) fail('ios.deviceFamily', '只能是 "1"（iPhone）或 "1,2"（iPhone+iPad）')
   nullable(ios.teamId, 'ios.teamId', (v, w) => string(v, w, /^[A-Z0-9]{10}$/, 'Apple 团队 ID 为 10 位大写字母数字'))
   relativePath(ios.resources, 'ios.resources')
-  // 热更新：开了 hotUpdate 必填，语义与 android.hotUpdate 相同。bundleAppId 是接受的热更新包清单里的 appId：
+  // 热更新：开了 hotUpdate 必填，语义与 android.hotUpdate 相同（移动端只支持 next-launch）。bundleAppId 是接受的热更新包清单里的 appId：
   // iOS 与 Android 用同一份 shell 构建时填 android.applicationId（共用 Android 那条热更新包，不必另发一份）。
   if (config.capabilities.includes('hotUpdate')) {
     const hot = object(ios.hotUpdate, 'ios.hotUpdate')
     only(hot, 'ios.hotUpdate', ['apply', 'latestUrl', 'bundleAppId'])
-    if (!['next-launch', 'prompt'].includes(hot.apply)) fail('ios.hotUpdate.apply', 'next-launch 或 prompt')
+    if (hot.apply !== 'next-launch') {
+      fail('ios.hotUpdate.apply', hot.apply === 'prompt'
+        ? '移动端已移除页面安装/激活入口，prompt 请迁移为 next-launch（原生下次冷启动自动切换）'
+        : 'next-launch（移动端只支持原生下次冷启动自动切换）')
+    }
     string(hot.bundleAppId, 'ios.hotUpdate.bundleAppId', BUNDLE_ID, '接受的热更新包的 appId')
     const urls = object(hot.latestUrl, 'ios.hotUpdate.latestUrl')
     for (const name of Object.keys(config.environments)) {
@@ -640,7 +661,8 @@ function parseWebviewConfig(config, root) {
 
 
   // Callers check `config.miniprogram === null` for "not enabled"; an omitted block means the same.
-  return Object.freeze({ ...config, miniprogram: miniprogramEnabled ? config.miniprogram : null, root })
+  return Object.freeze({ ...config, android: { ...config.android, urlSchemes: androidUrlSchemes },
+    miniprogram: miniprogramEnabled ? config.miniprogram : null, root })
 }
 
 // nsh 应用：界面、能力（权限）、热更新密钥信任都写在 nsh 自己的 nsh.json 里，这里只管
